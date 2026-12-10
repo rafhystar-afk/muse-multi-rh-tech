@@ -1,0 +1,1803 @@
+package id.rhtech.musemulti
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = LocalStore(this)
+        setContent { AppRoot(store) }
+    }
+}
+
+private enum class Destination(val label: String) {
+    ACCOUNTS("Akun"),
+    WORKSPACE("Ruang Kerja"),
+    TASKS("Tugas")
+}
+
+@Composable
+private fun AppRoot(store: LocalStore) {
+    var dark by remember { mutableStateOf(store.darkTheme()) }
+    var destination by remember { mutableStateOf(Destination.ACCOUNTS) }
+    var accounts by remember { mutableStateOf(store.accounts()) }
+    var config by remember { mutableStateOf(store.workspace()) }
+    var openAccountId by remember { mutableStateOf<String?>(null) }
+    var showOwner by remember { mutableStateOf(false) }
+    val colors = palette(dark)
+
+    fun persistAccounts(next: List<AccountRecord>) {
+        accounts = next
+        store.saveAccounts(next)
+    }
+
+    fun persistConfig(next: WorkspaceRecord) {
+        config = next
+        store.saveWorkspace(next)
+    }
+
+    RhTheme(dark) {
+        Surface(Modifier.fillMaxSize(), color = colors.canvas) {
+            val openAccount = accounts.firstOrNull { it.id == openAccountId }
+            when {
+                openAccount != null -> BrowserScreen(
+                    dark = dark,
+                    account = openAccount,
+                    onBack = { openAccountId = null }
+                )
+                showOwner -> OwnerScreen(
+                    dark = dark,
+                    store = store,
+                    accounts = accounts,
+                    config = config,
+                    onToggleTheme = {
+                        dark = !dark
+                        store.saveDarkTheme(dark)
+                    },
+                    onBack = { showOwner = false },
+                    onSaveConfig = ::persistConfig,
+                    onAccountsChange = ::persistAccounts
+                )
+                else -> Scaffold(
+                    containerColor = colors.canvas,
+                    bottomBar = {
+                        NavigationBar(containerColor = colors.card) {
+                            NavigationBarItem(
+                                selected = destination == Destination.ACCOUNTS,
+                                onClick = { destination = Destination.ACCOUNTS },
+                                icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                                label = { Text(Destination.ACCOUNTS.label) }
+                            )
+                            NavigationBarItem(
+                                selected = destination == Destination.WORKSPACE,
+                                onClick = { destination = Destination.WORKSPACE },
+                                icon = { Icon(Icons.Filled.Forum, contentDescription = null) },
+                                label = { Text(Destination.WORKSPACE.label) }
+                            )
+                            NavigationBarItem(
+                                selected = destination == Destination.TASKS,
+                                onClick = {
+                                    destination = Destination.TASKS
+                                },
+                                icon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Assignment,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(Destination.TASKS.label) }
+                            )
+                        }
+                    }
+                ) { padding ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .background(colors.canvas)
+                    ) {
+                        when (destination) {
+                            Destination.ACCOUNTS -> AccountsScreen(
+                                dark = dark,
+                                store = store,
+                                accounts = accounts,
+                                config = config,
+                                onToggleTheme = {
+                                    dark = !dark
+                                    store.saveDarkTheme(dark)
+                                },
+                                onOpenOwner = { showOwner = true },
+                                onAccountsChange = ::persistAccounts,
+                                onOpenAccount = { account ->
+                                    val updated = account.copy(
+                                        openCount = account.openCount + 1,
+                                        lastOpenedEpochMs = System.currentTimeMillis(),
+                                        lastOpenedText = store.openedText()
+                                    )
+                                    persistAccounts(
+                                        accounts.map { if (it.id == account.id) updated else it }
+                                    )
+                                    openAccountId = account.id
+                                }
+                            )
+                            Destination.WORKSPACE -> WorkspaceScreen(
+                                dark = dark,
+                                store = store,
+                                config = config,
+                                onToggleTheme = {
+                                    dark = !dark
+                                    store.saveDarkTheme(dark)
+                                },
+                                onOpenOwner = { showOwner = true }
+                            )
+                            Destination.TASKS -> TasksScreen(
+                                dark = dark,
+                                store = store,
+                                config = config,
+                                accounts = accounts,
+                                onToggleTheme = {
+                                    dark = !dark
+                                    store.saveDarkTheme(dark)
+                                },
+                                onOpenOwner = { showOwner = true }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserScreen(dark: Boolean, account: AccountRecord, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val colors = palette(dark)
+    var webView by remember(account.id) { mutableStateOf<WebView?>(null) }
+    BackHandler {
+        val view = webView
+        if (view != null && view.canGoBack()) view.goBack() else onBack()
+    }
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = colors.ink
+                )
+            }
+            AvatarBadge(account.initials, accentColor(account.accentId), 34)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    account.label,
+                    color = colors.ink,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+                Text(
+                    if (BrowserHost.multiProfileSupported) {
+                        "Profil WebView terpisah"
+                    } else {
+                        "Multi-profile tidak didukung perangkat ini"
+                    },
+                    color = colors.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            IconButton(onClick = { webView?.loadUrl(account.targetUrl) }) {
+                Icon(Icons.Filled.Home, contentDescription = "Beranda", tint = colors.ink)
+            }
+            IconButton(onClick = { webView?.reload() }) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang", tint = colors.ink)
+            }
+        }
+        AndroidView(
+            factory = { ctx ->
+                BrowserHost.viewFor(ctx, account).also { webView = it }
+            },
+            update = { webView = it },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun AvatarBadge(text: String, color: Color, size: Int = 46) {
+    Box(
+        Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.5.dp, Color.Black.copy(alpha = 0.55f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text.ifBlank { "M" },
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = (size / 3).sp
+        )
+    }
+}
+
+@Composable
+private fun AccountsScreen(
+    dark: Boolean,
+    store: LocalStore,
+    accounts: List<AccountRecord>,
+    config: WorkspaceRecord,
+    onToggleTheme: () -> Unit,
+    onOpenOwner: () -> Unit,
+    onAccountsChange: (List<AccountRecord>) -> Unit,
+    onOpenAccount: (AccountRecord) -> Unit
+) {
+    val colors = palette(dark)
+    var editing by remember { mutableStateOf<AccountRecord?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<AccountRecord?>(null) }
+    val selected = accounts.count { it.workspaceEnabled }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            AppHeader(dark, "Akun Muse Anda", onToggleTheme)
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    StickerCard(dark, fill = colors.softYellow, onClick = onOpenOwner) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AvatarBadge(
+                                config.owner.callName.take(1).uppercase(),
+                                colors.yellow,
+                                48
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Profil Owner",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    "${config.owner.callName} • $selected peserta dipilih",
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.ink)
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            SectionTitle(
+                                dark,
+                                "Akun",
+                                "Ketuk akun untuk membukanya. Peserta dipilih untuk Ruang Kerja."
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                val allSelected = accounts.isNotEmpty() &&
+                                    accounts.all { it.workspaceEnabled }
+                                onAccountsChange(
+                                    accounts.map { it.copy(workspaceEnabled = !allSelected) }
+                                )
+                            }
+                        ) {
+                            Text(
+                                if (accounts.isNotEmpty() && accounts.all { it.workspaceEnabled }) {
+                                    "Batalkan semua"
+                                } else {
+                                    "Pilih semua"
+                                }
+                            )
+                        }
+                    }
+                }
+                if (!BrowserHost.multiProfileSupported) {
+                    item {
+                        StickerCard(dark, fill = colors.softBlue) {
+                            Text(
+                                "Perangkat/WebView ini tidak mendukung profil terpisah. " +
+                                    "Akun dapat berbagi data masuk.",
+                                color = colors.ink,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+                if (accounts.isEmpty()) {
+                    item {
+                        StickerCard(dark) {
+                            Text("Belum ada akun. Tambahkan akun pertama Anda.", color = colors.ink)
+                        }
+                    }
+                }
+                items(accounts, key = { it.id }) { account ->
+                    StickerCard(dark, onClick = { onOpenAccount(account) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AvatarBadge(account.initials, accentColor(account.accentId))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        account.label,
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 17.sp,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        account.lastOpenedText,
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                    if (account.workspaceEnabled) {
+                                        Text(
+                                            "Peserta • ${account.workspaceRole}",
+                                            color = colors.green,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { editing = account }) {
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = "Ubah akun",
+                                        tint = colors.ink
+                                    )
+                                }
+                                IconButton(onClick = { deleting = account }) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = "Hapus akun",
+                                        tint = colors.red
+                                    )
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Ikut Ruang Kerja",
+                                    color = colors.ink,
+                                    modifier = Modifier.weight(1f),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Switch(
+                                    checked = account.workspaceEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onAccountsChange(
+                                            accounts.map {
+                                                if (it.id == account.id) {
+                                                    it.copy(workspaceEnabled = enabled)
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = { creating = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(18.dp),
+            containerColor = colors.yellow,
+            contentColor = Color.Black
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Tambah akun")
+        }
+    }
+
+    if (creating) {
+        AccountDialog(
+            dark = dark,
+            title = "Tambah akun",
+            initial = AccountRecord(
+                id = store.newAccountId(),
+                label = store.suggestedLabel(accounts)
+            ),
+            onDismiss = { creating = false },
+            onSave = { account ->
+                onAccountsChange(accounts + account)
+                creating = false
+            }
+        )
+    }
+    editing?.let { account ->
+        AccountDialog(
+            dark = dark,
+            title = "Ubah akun",
+            initial = account,
+            onDismiss = { editing = null },
+            onSave = { updated ->
+                onAccountsChange(accounts.map { if (it.id == updated.id) updated else it })
+                editing = null
+            }
+        )
+    }
+    deleting?.let { account ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Hapus akun?") },
+            text = {
+                Text(
+                    "Akun ${account.label} dan profil WebView-nya akan dihapus dari aplikasi."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        BrowserHost.forget(account.id)
+                        onAccountsChange(accounts.filterNot { it.id == account.id })
+                        deleting = null
+                    }
+                ) { Text("Hapus", color = colors.red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text("Batal") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AccountDialog(
+    dark: Boolean,
+    title: String,
+    initial: AccountRecord,
+    onDismiss: () -> Unit,
+    onSave: (AccountRecord) -> Unit
+) {
+    var label by remember(initial.id) { mutableStateOf(initial.label) }
+    var avatar by remember(initial.id) { mutableStateOf(initial.avatarText) }
+    var memberId by remember(initial.id) { mutableStateOf(initial.workspaceMemberId) }
+    var role by remember(initial.id) { mutableStateOf(initial.workspaceRole) }
+    var accent by remember(initial.id) { mutableStateOf(initial.accentId) }
+    var participant by remember(initial.id) { mutableStateOf(initial.workspaceEnabled) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.height(520.dp)
+            ) {
+                item {
+                    TextFieldBox(dark, label, { label = it }, "Nama akun")
+                }
+                item {
+                    TextFieldBox(
+                        dark,
+                        avatar,
+                        { avatar = it.take(2) },
+                        "Inisial avatar (opsional)"
+                    )
+                }
+                item {
+                    Text("Warna", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(accentChoices) { (id, name) ->
+                            FilterChip(
+                                selected = accent == id,
+                                onClick = { accent = id },
+                                label = { Text(name) },
+                                leadingIcon = {
+                                    Box(
+                                        Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor(id))
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ikut Ruang Kerja", Modifier.weight(1f))
+                        Switch(participant, { participant = it })
+                    }
+                }
+                item {
+                    TextFieldBox(
+                        dark,
+                        memberId,
+                        { memberId = it.lowercase(Locale.ROOT).trim() },
+                        "ID anggota (opsional)",
+                        supporting = "Kosongkan untuk dibuat dari nama akun."
+                    )
+                }
+                item {
+                    TextFieldBox(dark, role, { role = it }, "Peran di Ruang Kerja")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = label.isNotBlank(),
+                onClick = {
+                    onSave(
+                        initial.copy(
+                            label = label.trim(),
+                            avatarText = avatar.trim(),
+                            accentId = accent,
+                            workspaceEnabled = participant,
+                            workspaceMemberId = memberId.trim(),
+                            workspaceRole = role.trim().ifBlank { "Agent" }
+                        )
+                    )
+                }
+            ) { Text("Simpan") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+private fun OwnerScreen(
+    dark: Boolean,
+    store: LocalStore,
+    accounts: List<AccountRecord>,
+    config: WorkspaceRecord,
+    onToggleTheme: () -> Unit,
+    onBack: () -> Unit,
+    onSaveConfig: (WorkspaceRecord) -> Unit,
+    onAccountsChange: (List<AccountRecord>) -> Unit
+) {
+    val colors = palette(dark)
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var draft by remember(config) { mutableStateOf(config) }
+    var packets by remember { mutableStateOf(store.packets()) }
+    var deviceReady by remember { mutableStateOf(store.deviceToken() != null) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val participants = accounts.filter { it.workspaceEnabled }
+
+    fun validate(): String? {
+        val memberPattern = Regex("^[a-z0-9][a-z0-9_-]*$")
+        return when {
+            draft.owner.callName.isBlank() -> "Panggilan Owner wajib diisi."
+            !memberPattern.matches(draft.owner.memberId.trim().lowercase(Locale.ROOT)) ->
+                "ID Owner hanya boleh huruf kecil, angka, garis bawah, dan tanda hubung."
+            draft.workspaceName.isBlank() -> "Nama Ruang Kerja wajib diisi."
+            draft.workspaceEnabled && !draft.supabaseUrl.startsWith("https://") ->
+                "Project URL Supabase harus diawali https://."
+            draft.workspaceEnabled && draft.publishableKey.isBlank() ->
+                "Publishable/anon key wajib diisi."
+            else -> null
+        }
+    }
+
+    fun saveDraft(): Boolean {
+        val problem = validate()
+        if (problem != null) {
+            error = problem
+            return false
+        }
+        val normalized = draft.copy(
+            supabaseUrl = LocalStore.normalizeSupabaseUrl(draft.supabaseUrl)
+        )
+        draft = normalized
+        onSaveConfig(normalized)
+        error = null
+        return true
+    }
+
+    fun memberIds(): Map<String, String> {
+        val used = mutableSetOf(draft.owner.memberId.lowercase(Locale.ROOT))
+        return participants.associate { account ->
+            var candidate = account.workspaceMemberId.trim().lowercase(Locale.ROOT)
+                .ifBlank { slug(account.label) }
+            if (candidate.isBlank()) candidate = "agent"
+            var unique = candidate
+            var suffix = 2
+            while (unique in used) {
+                unique = "$candidate-$suffix"
+                suffix++
+            }
+            used += unique
+            account.id to unique
+        }
+    }
+
+    fun rememberPacket(memberId: String, packet: String) {
+        packets = packets + (memberId to packet)
+        store.savePackets(packets)
+    }
+
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = colors.ink
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Profil Owner",
+                    color = colors.ink,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text("Pengaturan Ruang Kerja Anda", color = colors.muted, fontSize = 12.sp)
+            }
+            RoundIconButton(dark, "Ganti tema", onToggleTheme) {
+                Icon(
+                    if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = "Ganti tema"
+                )
+            }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(dark, "Owner", "Nama panggilan dapat diganti sesuai keinginan.")
+                        TextFieldBox(
+                            dark,
+                            draft.owner.callName,
+                            { draft = draft.copy(owner = draft.owner.copy(callName = it)) },
+                            "Panggilan Owner"
+                        )
+                        TextFieldBox(
+                            dark,
+                            draft.owner.displayName,
+                            { draft = draft.copy(owner = draft.owner.copy(displayName = it)) },
+                            "Nama tampilan"
+                        )
+                        TextFieldBox(
+                            dark,
+                            draft.owner.memberId,
+                            {
+                                draft = draft.copy(
+                                    owner = draft.owner.copy(
+                                        memberId = it.lowercase(Locale.ROOT).trim()
+                                    )
+                                )
+                            },
+                            "ID anggota Owner"
+                        )
+                    }
+                }
+            }
+            item {
+                StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Ruang Kerja dan Supabase",
+                            "Gunakan proyek Supabase milik Anda sendiri."
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Aktifkan Ruang Kerja", Modifier.weight(1f), color = colors.ink)
+                            Switch(
+                                draft.workspaceEnabled,
+                                { draft = draft.copy(workspaceEnabled = it) }
+                            )
+                        }
+                        TextFieldBox(
+                            dark,
+                            draft.workspaceName,
+                            { draft = draft.copy(workspaceName = it) },
+                            "Nama ruang"
+                        )
+                        TextFieldBox(
+                            dark,
+                            draft.supabaseUrl,
+                            { draft = draft.copy(supabaseUrl = it) },
+                            "Project URL Supabase",
+                            keyboardType = KeyboardType.Uri,
+                            supporting = "Contoh: https://project-ref.supabase.co"
+                        )
+                        TextFieldBox(
+                            dark,
+                            draft.publishableKey,
+                            { draft = draft.copy(publishableKey = it) },
+                            "Publishable/anon key",
+                            password = true,
+                            supporting = "Jangan memakai service-role key."
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = {
+                                    openUrl(context, "https://supabase.com/dashboard/projects")
+                                }
+                            ) {
+                                Icon(Icons.Filled.OpenInNew, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Dashboard Supabase")
+                            }
+                        }
+                        PrimaryAction(dark, "Simpan konfigurasi") {
+                            if (saveDraft()) notice = "Konfigurasi tersimpan terenkripsi."
+                        }
+                    }
+                }
+            }
+            item {
+                StickerCard(dark, fill = colors.softBlue) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Penyiapan backend",
+                            "SQL dijalankan satu kali di proyek Supabase Anda. " +
+                                "Tidak perlu layanan tambahan."
+                        )
+                        if (participants.isEmpty()) {
+                            Text(
+                                "Belum ada peserta terpilih. Nyalakan Ikut Ruang Kerja " +
+                                    "pada halaman Akun bila agent akan bergabung.",
+                                color = colors.ink,
+                                fontSize = 13.sp
+                            )
+                        } else {
+                            Text(
+                                "Peserta: " + participants.joinToString { it.label },
+                                color = colors.ink,
+                                fontSize = 13.sp
+                            )
+                        }
+                        SecondaryAction(dark, "1. Salin SQL penyiapan") {
+                            if (saveDraft()) {
+                                val secret = store.bootstrapSecret(create = true)
+                                if (secret == null) {
+                                    error = "Rahasia penyiapan tidak dapat dibuat."
+                                } else {
+                                    val sql = context.assets.open("supabase_setup.sql")
+                                        .bufferedReader().use { it.readText() }
+                                        .replace(
+                                            "__BOOTSTRAP_HASH__",
+                                            LocalStore.sha256Hex(secret)
+                                        )
+                                    clipboard.setText(AnnotatedString(sql))
+                                    notice = "SQL tersalin. Tempel di SQL Editor lalu jalankan."
+                                }
+                            }
+                        }
+                        SecondaryAction(dark, "2. Buka SQL Editor Supabase") {
+                            val ref = projectRef(draft.supabaseUrl)
+                            openUrl(
+                                context,
+                                if (ref == null) {
+                                    "https://supabase.com/dashboard/projects"
+                                } else {
+                                    "https://supabase.com/dashboard/project/$ref/sql/new"
+                                }
+                            )
+                        }
+                        PrimaryAction(
+                            dark,
+                            if (busy) "Menyiapkan…" else "3. Selesaikan penyiapan",
+                            enabled = !busy
+                        ) {
+                            if (!saveDraft()) return@PrimaryAction
+                            val secret = store.bootstrapSecret(create = false)
+                            if (secret.isNullOrBlank()) {
+                                error = "Salin dan jalankan SQL penyiapan terlebih dahulu."
+                                return@PrimaryAction
+                            }
+                            busy = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    val ids = memberIds()
+                                    val members = JSONArray()
+                                    participants.forEach { account ->
+                                        members.put(
+                                            JSONObject()
+                                                .put("member_id", ids.getValue(account.id))
+                                                .put("display_name", account.label)
+                                                .put("role", account.workspaceRole)
+                                                .put("color_hex", accentHex(account.accentId))
+                                        )
+                                    }
+                                    val outcome = WorkspaceApi.bootstrap(
+                                        draft,
+                                        secret,
+                                        members
+                                    )
+                                    store.saveDeviceToken(outcome.deviceToken)
+                                    deviceReady = true
+                                    store.clearBootstrapSecret()
+                                    val byMember = outcome.agents.associateBy { it.memberId }
+                                    participants.forEach { account ->
+                                        val memberId = ids.getValue(account.id)
+                                        byMember[memberId]?.let { grant ->
+                                            rememberPacket(
+                                                memberId,
+                                                agentPacket(draft, account, grant)
+                                            )
+                                        }
+                                    }
+                                    onAccountsChange(
+                                        accounts.map { account ->
+                                            val memberId = ids[account.id]
+                                            if (memberId == null) {
+                                                account
+                                            } else {
+                                                account.copy(
+                                                    workspaceMemberId = memberId,
+                                                    agentSetupStatus = "WAITING_CONFIRMATION"
+                                                )
+                                            }
+                                        }
+                                    )
+                                    notice = "Penyiapan selesai. Salin paket untuk tiap agent."
+                                } catch (failure: Exception) {
+                                    error = WorkspaceApi.friendly(failure)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                        if (deviceReady) {
+                            Text(
+                                "Perangkat Owner sudah terdaftar di Ruang Kerja ini.",
+                                color = colors.green,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+            if (participants.isNotEmpty()) {
+                item { SectionTitle(dark, "Paket agent", "Berikan setiap paket hanya kepada agent-nya.") }
+                items(participants, key = { it.id }) { account ->
+                    val memberId = memberIds()[account.id] ?: slug(account.label)
+                    val packet = packets[memberId]
+                    StickerCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AvatarBadge(account.initials, accentColor(account.accentId), 42)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        account.label,
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    Text(
+                                        "$memberId • ${account.workspaceRole}",
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            if (packet != null) {
+                                SecondaryAction(dark, "Salin paket ${account.label}") {
+                                    clipboard.setText(AnnotatedString(packet))
+                                    notice = "Paket ${account.label} tersalin."
+                                }
+                            }
+                            SecondaryAction(
+                                dark,
+                                if (packet == null) {
+                                    "Buat paket ${account.label}"
+                                } else {
+                                    "Buat ulang paket ${account.label}"
+                                },
+                                enabled = !busy && deviceReady
+                            ) {
+                                if (!saveDraft()) return@SecondaryAction
+                                val token = store.deviceToken()
+                                if (token == null) {
+                                    error = "Selesaikan penyiapan terlebih dahulu."
+                                    return@SecondaryAction
+                                }
+                                busy = true
+                                error = null
+                                scope.launch {
+                                    try {
+                                        val grant = WorkspaceApi.upsertAgent(
+                                            draft,
+                                            token,
+                                            memberId,
+                                            account.label,
+                                            account.workspaceRole,
+                                            accentHex(account.accentId)
+                                        )
+                                        rememberPacket(
+                                            memberId,
+                                            agentPacket(draft, account, grant)
+                                        )
+                                        onAccountsChange(
+                                            accounts.map {
+                                                if (it.id == account.id) {
+                                                    it.copy(
+                                                        workspaceMemberId = memberId,
+                                                        agentSetupStatus =
+                                                            "WAITING_CONFIRMATION"
+                                                    )
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                        )
+                                        notice = "Paket ${account.label} siap disalin. " +
+                                            "Token lama tidak berlaku lagi."
+                                    } catch (failure: Exception) {
+                                        error = WorkspaceApi.friendly(failure)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                            if (!deviceReady) {
+                                Text(
+                                    "Selesaikan penyiapan untuk membuat paket.",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            notice?.let { text ->
+                item {
+                    StickerCard(dark, fill = colors.softYellow) {
+                        Text(text, color = colors.ink, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            error?.let { text ->
+                item {
+                    StickerCard(dark) {
+                        Text(text, color = colors.red, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun slug(value: String): String =
+    value.lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+"), "-")
+        .trim('-')
+        .take(48)
+
+private fun projectRef(url: String): String? =
+    Regex("^https://([a-z0-9]+)\\.supabase\\.co.*$", RegexOption.IGNORE_CASE)
+        .matchEntire(url.trim())
+        ?.groupValues
+        ?.get(1)
+
+private fun openUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+}
+
+private fun agentPacket(
+    config: WorkspaceRecord,
+    account: AccountRecord,
+    grant: AgentGrant
+): String = """
+    Paket penyiapan agent Muse Multi RH Tech
+
+    Nama agent: ${account.label}
+    Peran: ${account.workspaceRole}
+    Ruang Kerja: ${config.workspaceName}
+    Project URL Supabase: ${config.supabaseUrl}
+    Publishable key: ${config.publishableKey}
+    ID anggota: ${grant.memberId}
+    Token anggota: ${grant.token}
+
+    Simpan paket ini sebagai rahasia. Gunakan header apikey dan
+    Authorization: Bearer <publishable key> saat memanggil RPC:
+    - POST /rest/v1/rpc/mm_agent_heartbeat {p_member_id, p_member_token, p_status_text}
+    - POST /rest/v1/rpc/mm_agent_snapshot {p_member_id, p_member_token, p_after_id, p_limit}
+    - POST /rest/v1/rpc/mm_agent_send_message {p_member_id, p_member_token, p_text}
+    - POST /rest/v1/rpc/mm_agent_tasks {p_member_id, p_member_token}
+    - POST /rest/v1/rpc/mm_agent_create_task {p_member_id, p_member_token, p_title, p_detail, p_owner_member_id}
+    - POST /rest/v1/rpc/mm_agent_update_task_status {p_member_id, p_member_token, p_id, p_status}
+    - POST /rest/v1/rpc/mm_agent_create_step {p_member_id, p_member_token, p_task_id, p_title}
+    - POST /rest/v1/rpc/mm_agent_toggle_step {p_member_id, p_member_token, p_id, p_done}
+
+    Periksa Ruang Kerja secara berkala, balas pesan yang ditujukan
+    kepada Anda, dan perbarui tugas serta langkah yang Anda kerjakan.
+""".trimIndent()
+
+@Composable
+private fun SetupNeeded(
+    dark: Boolean,
+    title: String,
+    onToggleTheme: () -> Unit,
+    onOpenOwner: () -> Unit
+) {
+    val colors = palette(dark)
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(dark, title, onToggleTheme)
+        Box(
+            Modifier.fillMaxSize().padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            StickerCard(dark, fill = colors.softBlue) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionTitle(
+                        dark,
+                        "Penyiapan belum selesai",
+                        "Isi Supabase dan selesaikan penyiapan di Profil Owner."
+                    )
+                    PrimaryAction(dark, "Buka Profil Owner", onClick = onOpenOwner)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceScreen(
+    dark: Boolean,
+    store: LocalStore,
+    config: WorkspaceRecord,
+    onToggleTheme: () -> Unit,
+    onOpenOwner: () -> Unit
+) {
+    val token = remember(config) { store.deviceToken() }
+    if (!config.ready || token.isNullOrBlank()) {
+        SetupNeeded(dark, config.workspaceName, onToggleTheme, onOpenOwner)
+        return
+    }
+    val colors = palette(dark)
+    val scope = rememberCoroutineScope()
+    var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
+    var draft by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    suspend fun refresh() {
+        try {
+            snapshot = WorkspaceApi.snapshot(config, token)
+            error = null
+        } catch (failure: Exception) {
+            error = WorkspaceApi.friendly(failure)
+        }
+    }
+
+    LaunchedEffect(config, token) {
+        while (true) {
+            refresh()
+            delay(5_000)
+        }
+    }
+    val visible = snapshot?.messages
+        ?.filterNot { it.id in (snapshot?.retractedIds ?: emptySet()) }
+        .orEmpty()
+    LaunchedEffect(visible.lastOrNull()?.id) {
+        if (visible.isNotEmpty()) listState.animateScrollToItem(visible.lastIndex)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(
+            dark,
+            config.workspaceName,
+            onToggleTheme,
+            onRefresh = { scope.launch { refresh() } }
+        )
+        snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(members, key = { it.id }) { member ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            draft = (draft.trimEnd() + " @${member.id} ").trimStart()
+                        },
+                        label = { Text("@${member.id}") },
+                        leadingIcon = {
+                            Box(
+                                Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHexColor(member.colorHex, colors.blue))
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        if (snapshot == null && error == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.blue)
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (visible.isEmpty()) {
+                    item {
+                        StickerCard(dark) {
+                            Text(
+                                "Belum ada pesan. Mulai percakapan tim di sini.",
+                                color = colors.muted
+                            )
+                        }
+                    }
+                }
+                items(visible, key = { it.id }) { message ->
+                    val member = snapshot?.members?.firstOrNull { it.id == message.memberId }
+                    val mine = message.memberId == config.owner.memberId
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                    ) {
+                        if (!mine) {
+                            AvatarBadge(
+                                (member?.displayName ?: message.memberId).take(1).uppercase(),
+                                parseHexColor(member?.colorHex ?: "", colors.blue),
+                                36
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(if (mine) 0.84f else 0.78f),
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (mine) colors.softYellow else colors.card,
+                            contentColor = colors.ink,
+                            border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
+                        ) {
+                            Column(
+                                Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (mine) {
+                                            config.owner.callName
+                                        } else {
+                                            member?.displayName ?: message.memberId
+                                        },
+                                        fontWeight = FontWeight.Black,
+                                        color = colors.ink,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (mine) {
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        WorkspaceApi.retract(
+                                                            config,
+                                                            token,
+                                                            message.id
+                                                        )
+                                                        refresh()
+                                                    } catch (failure: Exception) {
+                                                        error = WorkspaceApi.friendly(failure)
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = "Tarik pesan",
+                                                tint = colors.red,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(message.body, color = colors.ink)
+                                Text(
+                                    WorkspaceApi.messageTime(message.createdAt),
+                                    color = colors.muted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                error?.let { text ->
+                    item { Text(text, color = colors.red, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.card)
+                .padding(12.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Box(Modifier.weight(1f)) {
+                TextFieldBox(
+                    dark,
+                    draft,
+                    { draft = it.take(2000) },
+                    "tulis pesan disini",
+                    singleLine = false
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FloatingActionButton(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isEmpty() || busy) return@FloatingActionButton
+                    busy = true
+                    scope.launch {
+                        try {
+                            WorkspaceApi.send(config, token, text)
+                            draft = ""
+                            refresh()
+                        } catch (failure: Exception) {
+                            error = WorkspaceApi.friendly(failure)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                containerColor = colors.yellow,
+                contentColor = Color.Black
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.Black)
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Kirim")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksScreen(
+    dark: Boolean,
+    store: LocalStore,
+    config: WorkspaceRecord,
+    accounts: List<AccountRecord>,
+    onToggleTheme: () -> Unit,
+    onOpenOwner: () -> Unit
+) {
+    val token = remember(config) { store.deviceToken() }
+    if (!config.ready || token.isNullOrBlank()) {
+        SetupNeeded(dark, "Tugas", onToggleTheme, onOpenOwner)
+        return
+    }
+    val colors = palette(dark)
+    val scope = rememberCoroutineScope()
+    var tasks by remember { mutableStateOf<List<TaskRecord>>(emptyList()) }
+    var members by remember { mutableStateOf<List<MemberRecord>>(emptyList()) }
+    var filter by remember { mutableStateOf("semua") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var expandedId by remember { mutableStateOf<Long?>(null) }
+    val stepsByTask = remember { mutableStateMapOf<Long, List<StepRecord>>() }
+    val stepDrafts = remember { mutableStateMapOf<Long, String>() }
+
+    suspend fun refresh() {
+        try {
+            tasks = WorkspaceApi.tasks(config, token)
+            members = WorkspaceApi.snapshot(config, token).members
+            error = null
+        } catch (failure: Exception) {
+            error = WorkspaceApi.friendly(failure)
+        } finally {
+            loading = false
+        }
+    }
+
+    suspend fun loadSteps(taskId: Long) {
+        try {
+            stepsByTask[taskId] = WorkspaceApi.steps(config, token, taskId)
+        } catch (failure: Exception) {
+            error = WorkspaceApi.friendly(failure)
+        }
+    }
+
+    LaunchedEffect(config, token) {
+        while (true) {
+            refresh()
+            expandedId?.let { loadSteps(it) }
+            delay(15_000)
+        }
+    }
+
+    val shown = tasks.filter { filter == "semua" || it.status == filter }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            AppHeader(
+                dark,
+                "Tugas tim",
+                onToggleTheme,
+                onRefresh = { scope.launch { refresh() } }
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    listOf(
+                        "semua" to "Semua",
+                        "antre" to "Antre",
+                        "berjalan" to "Berjalan",
+                        "selesai" to "Selesai"
+                    )
+                ) { (value, label) ->
+                    FilterChip(
+                        selected = filter == value,
+                        onClick = { filter = value },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = colors.blue)
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    error?.let { text ->
+                        item { Text(text, color = colors.red, fontWeight = FontWeight.SemiBold) }
+                    }
+                    if (shown.isEmpty()) {
+                        item {
+                            StickerCard(dark) {
+                                Text("Belum ada tugas pada filter ini.", color = colors.muted)
+                            }
+                        }
+                    }
+                    items(shown, key = { it.id }) { task ->
+                        val owner = members.firstOrNull { it.id == task.ownerMemberId }
+                        val steps = stepsByTask[task.id].orEmpty()
+                        val doneSteps = steps.count { it.isDone }
+                        StickerCard(dark) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            task.title,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 16.sp
+                                        )
+                                        if (task.detail.isNotBlank()) {
+                                            Text(task.detail, color = colors.muted, fontSize = 13.sp)
+                                        }
+                                        Text(
+                                            "Pemilik: ${owner?.displayName ?: task.ownerMemberId}",
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = when (task.status) {
+                                            "selesai" -> colors.green
+                                            "berjalan" -> colors.blue
+                                            else -> colors.yellow
+                                        },
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            task.status.replaceFirstChar {
+                                                it.titlecase(Locale.ROOT)
+                                            },
+                                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (expandedId == task.id && steps.isNotEmpty()) {
+                                    Text(
+                                        "Langkah $doneSteps/${steps.size} selesai",
+                                        color = colors.green,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("antre", "berjalan", "selesai").forEach { status ->
+                                        FilterChip(
+                                            selected = task.status == status,
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        WorkspaceApi.updateTask(
+                                                            config,
+                                                            token,
+                                                            task.id,
+                                                            status
+                                                        )
+                                                        refresh()
+                                                    } catch (failure: Exception) {
+                                                        error = WorkspaceApi.friendly(failure)
+                                                    }
+                                                }
+                                            },
+                                            label = {
+                                                Text(
+                                                    status.replaceFirstChar {
+                                                        it.titlecase(Locale.ROOT)
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = {
+                                            if (expandedId == task.id) {
+                                                expandedId = null
+                                            } else {
+                                                expandedId = task.id
+                                                scope.launch { loadSteps(task.id) }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            if (expandedId == task.id) {
+                                                Icons.Filled.ExpandLess
+                                            } else {
+                                                Icons.Filled.ExpandMore
+                                            },
+                                            contentDescription = null
+                                        )
+                                        Text("Langkah")
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    WorkspaceApi.deleteTask(
+                                                        config,
+                                                        token,
+                                                        task.id
+                                                    )
+                                                    refresh()
+                                                } catch (failure: Exception) {
+                                                    error = WorkspaceApi.friendly(failure)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Hapus tugas",
+                                            tint = colors.red
+                                        )
+                                    }
+                                }
+                                if (expandedId == task.id) {
+                                    steps.forEach { step ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(
+                                                checked = step.isDone,
+                                                onCheckedChange = { checked ->
+                                                    scope.launch {
+                                                        try {
+                                                            WorkspaceApi.toggleStep(
+                                                                config,
+                                                                token,
+                                                                step.stepId,
+                                                                checked
+                                                            )
+                                                            loadSteps(task.id)
+                                                        } catch (failure: Exception) {
+                                                            error =
+                                                                WorkspaceApi.friendly(failure)
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                            Text(
+                                                step.label,
+                                                color = colors.ink,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            WorkspaceApi.deleteStep(
+                                                                config,
+                                                                token,
+                                                                step.stepId
+                                                            )
+                                                            loadSteps(task.id)
+                                                        } catch (failure: Exception) {
+                                                            error =
+                                                                WorkspaceApi.friendly(failure)
+                                                        }
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Close,
+                                                    contentDescription = "Hapus langkah",
+                                                    tint = colors.red
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) {
+                                            TextFieldBox(
+                                                dark,
+                                                stepDrafts[task.id].orEmpty(),
+                                                { stepDrafts[task.id] = it },
+                                                "Langkah baru"
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        FloatingActionButton(
+                                            onClick = {
+                                                val title = stepDrafts[task.id]
+                                                    .orEmpty().trim()
+                                                if (title.isNotEmpty()) {
+                                                    scope.launch {
+                                                        try {
+                                                            WorkspaceApi.createStep(
+                                                                config,
+                                                                token,
+                                                                task.id,
+                                                                title
+                                                            )
+                                                            stepDrafts[task.id] = ""
+                                                            loadSteps(task.id)
+                                                        } catch (failure: Exception) {
+                                                            error =
+                                                                WorkspaceApi.friendly(failure)
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            containerColor = colors.yellow,
+                                            contentColor = Color.Black,
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = "Tambah langkah")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = { creating = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+            containerColor = colors.yellow,
+            contentColor = Color.Black
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Tambah tugas")
+        }
+    }
+
+    if (creating) {
+        val ownerChoices = members.ifEmpty {
+            listOf(
+                MemberRecord(
+                    config.owner.memberId,
+                    config.owner.displayName.ifBlank { config.owner.callName },
+                    "Owner",
+                    "#EAB308",
+                    true
+                )
+            ) + accounts.filter { it.workspaceEnabled }.map {
+                MemberRecord(
+                    it.workspaceMemberId.ifBlank { slug(it.label) },
+                    it.label,
+                    it.workspaceRole,
+                    accentHex(it.accentId),
+                    false
+                )
+            }
+        }
+        TaskDialog(
+            dark = dark,
+            owners = ownerChoices,
+            onDismiss = { creating = false },
+            onSave = { title, detail, ownerId ->
+                creating = false
+                scope.launch {
+                    try {
+                        WorkspaceApi.createTask(config, token, title, detail, ownerId)
+                        refresh()
+                    } catch (failure: Exception) {
+                        error = WorkspaceApi.friendly(failure)
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TaskDialog(
+    dark: Boolean,
+    owners: List<MemberRecord>,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf("") }
+    var ownerId by remember(owners) { mutableStateOf(owners.firstOrNull()?.id.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tugas baru") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextFieldBox(dark, title, { title = it }, "Judul tugas")
+                TextFieldBox(
+                    dark,
+                    detail,
+                    { detail = it },
+                    "Rincian",
+                    singleLine = false
+                )
+                Text("Pemilik", fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(owners, key = { it.id }) { owner ->
+                        FilterChip(
+                            selected = ownerId == owner.id,
+                            onClick = { ownerId = owner.id },
+                            label = { Text(owner.displayName) },
+                            leadingIcon = if (ownerId == owner.id) {
+                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank() && ownerId.isNotBlank(),
+                onClick = { onSave(title.trim(), detail.trim(), ownerId) }
+            ) { Text("Simpan") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}

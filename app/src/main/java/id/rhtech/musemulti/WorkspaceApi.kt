@@ -1,0 +1,396 @@
+package id.rhtech.musemulti
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+data class MemberRecord(
+    val id: String,
+    val displayName: String,
+    val role: String,
+    val colorHex: String,
+    val isOwner: Boolean
+)
+
+data class MessageRecord(
+    val id: Long,
+    val memberId: String,
+    val body: String,
+    val createdAt: String
+)
+
+data class SnapshotRecord(
+    val members: List<MemberRecord>,
+    val messages: List<MessageRecord>,
+    val retractedIds: Set<Long>
+)
+
+data class TaskRecord(
+    val id: Long,
+    val title: String,
+    val detail: String,
+    val ownerMemberId: String,
+    val status: String,
+    val createdByMemberId: String
+)
+
+data class StepRecord(
+    val stepId: Long,
+    val label: String,
+    val isDone: Boolean,
+    val sortOrder: Int,
+    val completedBy: String,
+    val parentTaskId: Long
+)
+
+data class AgentGrant(
+    val memberId: String,
+    val displayName: String,
+    val token: String
+)
+
+data class BootstrapOutcome(
+    val deviceToken: String,
+    val agents: List<AgentGrant>
+)
+
+class WorkspaceException(message: String) : Exception(message)
+
+object WorkspaceApi {
+    suspend fun bootstrap(
+        config: WorkspaceRecord,
+        secret: String,
+        members: JSONArray
+    ): BootstrapOutcome {
+        val body = JSONObject()
+            .put("p_bootstrap_secret", secret)
+            .put("p_owner_id", config.owner.memberId)
+            .put(
+                "p_owner_name",
+                config.owner.displayName.ifBlank { config.owner.callName }
+            )
+            .put("p_workspace_name", config.workspaceName)
+            .put("p_members", members)
+        val result = rpcObject(config, "mm_bootstrap", body)
+        val agents = result.optJSONArray("agents") ?: JSONArray()
+        return BootstrapOutcome(
+            deviceToken = result.getString("device_token"),
+            agents = List(agents.length()) { index ->
+                val item = agents.getJSONObject(index)
+                AgentGrant(
+                    memberId = item.getString("member_id"),
+                    displayName = item.optString("display_name", item.getString("member_id")),
+                    token = item.getString("token")
+                )
+            }
+        )
+    }
+
+    suspend fun upsertAgent(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        memberId: String,
+        displayName: String,
+        role: String,
+        colorHex: String
+    ): AgentGrant {
+        val result = rpcObject(
+            config,
+            "mm_upsert_agent",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_member_id", memberId)
+                .put("p_display_name", displayName)
+                .put("p_role", role)
+                .put("p_color_hex", colorHex)
+        )
+        return AgentGrant(
+            memberId = result.optString("member_id", memberId),
+            displayName = result.optString("display_name", displayName),
+            token = result.getString("token")
+        )
+    }
+
+    suspend fun snapshot(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        afterId: Long = 0L
+    ): SnapshotRecord {
+        val result = rpcObject(
+            config,
+            "mm_snapshot",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_after_id", afterId)
+                .put("p_limit", 200)
+        )
+        val members = result.optJSONArray("members") ?: JSONArray()
+        val messages = result.optJSONArray("messages") ?: JSONArray()
+        val retracted = result.optJSONArray("retracted_ids") ?: JSONArray()
+        return SnapshotRecord(
+            members = List(members.length()) { index ->
+                val item = members.getJSONObject(index)
+                MemberRecord(
+                    id = item.optString("member_id"),
+                    displayName = item.optString("display_name", item.optString("member_id")),
+                    role = item.optString("role", "Agent"),
+                    colorHex = item.optString("color_hex", "#64748B"),
+                    isOwner = item.optBoolean("is_owner", false)
+                )
+            },
+            messages = List(messages.length()) { index ->
+                val item = messages.getJSONObject(index)
+                MessageRecord(
+                    id = item.optLong("id"),
+                    memberId = item.optString("member_id"),
+                    body = item.optString("body"),
+                    createdAt = item.optString("created_at")
+                )
+            },
+            retractedIds = buildSet {
+                for (i in 0 until retracted.length()) add(retracted.optLong(i))
+            }
+        )
+    }
+
+    suspend fun send(config: WorkspaceRecord, deviceToken: String, text: String) {
+        rpcObject(
+            config,
+            "mm_send_message",
+            JSONObject().put("p_device_token", deviceToken).put("p_text", text)
+        )
+    }
+
+    suspend fun retract(config: WorkspaceRecord, deviceToken: String, messageId: Long) {
+        rpcObject(
+            config,
+            "mm_retract_message",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_message_id", messageId)
+        )
+    }
+
+    suspend fun tasks(config: WorkspaceRecord, deviceToken: String): List<TaskRecord> {
+        val array = rpcArray(
+            config,
+            "mm_tasks",
+            JSONObject().put("p_device_token", deviceToken)
+        )
+        return List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            TaskRecord(
+                id = item.optLong("id"),
+                title = item.optString("title"),
+                detail = item.optString("detail"),
+                ownerMemberId = item.optString("owner_member_id"),
+                status = item.optString("status", "antre"),
+                createdByMemberId = item.optString("created_by_member_id")
+            )
+        }
+    }
+
+    suspend fun createTask(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        title: String,
+        detail: String,
+        ownerMemberId: String
+    ) {
+        rpcObject(
+            config,
+            "mm_create_task",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_title", title)
+                .put("p_detail", detail)
+                .put("p_owner_member_id", ownerMemberId)
+        )
+    }
+
+    suspend fun updateTask(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        taskId: Long,
+        status: String
+    ) {
+        rpcObject(
+            config,
+            "mm_update_task_status",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_id", taskId)
+                .put("p_status", status)
+        )
+    }
+
+    suspend fun deleteTask(config: WorkspaceRecord, deviceToken: String, taskId: Long) {
+        rpcObject(
+            config,
+            "mm_delete_task",
+            JSONObject().put("p_device_token", deviceToken).put("p_id", taskId)
+        )
+    }
+
+    suspend fun steps(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        taskId: Long
+    ): List<StepRecord> {
+        val array = rpcArray(
+            config,
+            "mm_steps",
+            JSONObject().put("p_device_token", deviceToken).put("p_task_id", taskId)
+        )
+        return List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            StepRecord(
+                stepId = item.optLong("id"),
+                label = item.optString("title"),
+                isDone = item.optBoolean("done", false),
+                sortOrder = item.optInt("position", index),
+                completedBy = item.optString("done_by_member_id"),
+                parentTaskId = item.optLong("task_id", taskId)
+            )
+        }.sortedBy { it.sortOrder }
+    }
+
+    suspend fun createStep(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        taskId: Long,
+        title: String
+    ) {
+        rpcObject(
+            config,
+            "mm_create_step",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_task_id", taskId)
+                .put("p_title", title)
+        )
+    }
+
+    suspend fun toggleStep(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        stepId: Long,
+        done: Boolean
+    ) {
+        rpcObject(
+            config,
+            "mm_toggle_step",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_id", stepId)
+                .put("p_done", done)
+        )
+    }
+
+    suspend fun deleteStep(config: WorkspaceRecord, deviceToken: String, stepId: Long) {
+        rpcObject(
+            config,
+            "mm_delete_step",
+            JSONObject().put("p_device_token", deviceToken).put("p_id", stepId)
+        )
+    }
+
+    fun friendly(error: Throwable): String = when (error) {
+        is WorkspaceException -> error.message ?: "Permintaan ditolak"
+        is java.net.UnknownHostException -> "Server Supabase tidak dapat dijangkau"
+        is java.net.SocketTimeoutException -> "Server Supabase lambat merespons"
+        is java.net.ConnectException -> "Koneksi ke Supabase gagal"
+        else -> error.message ?: "Terjadi galat tidak dikenal"
+    }
+
+    fun messageTime(iso: String): String {
+        val parsed = parseIso(iso) ?: return ""
+        return SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID")).format(parsed)
+    }
+
+    private fun parseIso(value: String): java.util.Date? {
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in patterns) {
+            val format = SimpleDateFormat(pattern, Locale.US)
+            if (pattern.endsWith("'Z'")) format.timeZone = TimeZone.getTimeZone("UTC")
+            runCatching { format.parse(value) }.getOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun rpcObject(
+        config: WorkspaceRecord,
+        function: String,
+        body: JSONObject
+    ): JSONObject {
+        val raw = rpcRaw(config, function, body)
+        return runCatching { JSONObject(raw) }.getOrElse {
+            throw WorkspaceException("Respons server tidak dapat dibaca")
+        }
+    }
+
+    private suspend fun rpcArray(
+        config: WorkspaceRecord,
+        function: String,
+        body: JSONObject
+    ): JSONArray {
+        val raw = rpcRaw(config, function, body)
+        return runCatching { JSONArray(raw) }.getOrElse {
+            throw WorkspaceException("Respons server tidak dapat dibaca")
+        }
+    }
+
+    private suspend fun rpcRaw(
+        config: WorkspaceRecord,
+        function: String,
+        body: JSONObject
+    ): String = withContext(Dispatchers.IO) {
+        if (!config.ready) throw WorkspaceException("Konfigurasi Supabase belum lengkap")
+        val endpoint = config.supabaseUrl.trimEnd('/') + "/rest/v1/rpc/" + function
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("apikey", config.publishableKey)
+            setRequestProperty("Authorization", "Bearer " + config.publishableKey)
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader ->
+                    reader.readText()
+                }
+            }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching {
+                    val json = JSONObject(text)
+                    json.optString("message").ifBlank { json.optString("hint") }
+                }.getOrDefault("")
+                throw WorkspaceException(
+                    detail.ifBlank { "Supabase menolak permintaan (HTTP $code)" }
+                )
+            }
+            text.ifBlank { "{}" }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
