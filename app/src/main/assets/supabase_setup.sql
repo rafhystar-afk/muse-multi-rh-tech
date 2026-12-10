@@ -81,6 +81,21 @@ create table if not exists public.devices (
     revoked_at timestamptz
 );
 
+
+create table if not exists public.approvals (
+    id bigint generated always as identity primary key,
+    requester_member_id text not null references public.members(member_id) on delete cascade,
+    action text not null check (char_length(trim(action)) between 1 and 240),
+    reason text not null default '' check (char_length(reason) <= 2000),
+    impact text not null default '' check (char_length(impact) <= 2000),
+    status text not null default 'pending'
+        check (status in ('pending', 'approved', 'rejected')),
+    note text not null default '' check (char_length(note) <= 2000),
+    decided_by_member_id text references public.members(member_id) on delete set null,
+    created_at timestamptz not null default now(),
+    decided_at timestamptz
+);
+
 create table if not exists public.mm_setup (
     id boolean primary key default true check (id),
     bootstrap_hash text not null,
@@ -103,13 +118,14 @@ alter table public.message_retracts enable row level security;
 alter table public.tasks enable row level security;
 alter table public.task_steps enable row level security;
 alter table public.member_status enable row level security;
+alter table public.approvals enable row level security;
 alter table public.devices enable row level security;
 alter table public.mm_setup enable row level security;
 
 revoke all on table
     public.members, public.messages, public.message_retracts,
     public.tasks, public.task_steps, public.member_status,
-    public.devices, public.mm_setup
+    public.devices, public.mm_setup, public.approvals
 from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 
@@ -861,6 +877,113 @@ begin
 end;
 $$;
 
+
+create or replace function public.mm_agent_create_approval(
+    p_member_id text,
+    p_member_token text,
+    p_action text,
+    p_reason text default '',
+    p_impact text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_id bigint;
+begin
+    perform public.mm_require_member(p_member_id, p_member_token);
+    if char_length(trim(coalesce(p_action, ''))) not between 1 and 240 then
+        raise exception 'Tindakan harus 1-240 karakter' using errcode = '22023';
+    end if;
+    insert into public.approvals(requester_member_id, action, reason, impact)
+    values (
+        p_member_id,
+        left(trim(p_action), 240),
+        left(coalesce(p_reason, ''), 2000),
+        left(coalesce(p_impact, ''), 2000)
+    )
+    returning id into v_id;
+    return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function public.mm_agent_approvals(
+    p_member_id text,
+    p_member_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public.mm_require_member(p_member_id, p_member_token);
+    return coalesce((
+        select jsonb_agg(row_to_json(x)::jsonb order by x.id desc)
+        from (
+            select id, requester_member_id, action, reason, impact, status,
+                   note, decided_by_member_id, created_at, decided_at
+            from public.approvals
+            where requester_member_id = p_member_id
+            order by id desc
+        ) x
+    ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.mm_approvals(p_device_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public.mm_require_device(p_device_token);
+    return coalesce((
+        select jsonb_agg(row_to_json(x)::jsonb order by x.id desc)
+        from (
+            select id, requester_member_id, action, reason, impact, status,
+                   note, decided_by_member_id, created_at, decided_at
+            from public.approvals
+            order by id desc
+        ) x
+    ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.mm_decide_approval(
+    p_device_token text,
+    p_id bigint,
+    p_decision text,
+    p_note text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_member_id text := public.mm_require_device(p_device_token);
+begin
+    if p_decision not in ('approved', 'rejected') then
+        raise exception 'Keputusan tidak valid' using errcode = '22023';
+    end if;
+    update public.approvals
+    set status = p_decision,
+        note = left(coalesce(p_note, ''), 2000),
+        decided_by_member_id = v_member_id,
+        decided_at = now()
+    where id = p_id and status = 'pending';
+    if not found then
+        raise exception 'Permintaan tidak ditemukan atau sudah diputuskan'
+            using errcode = '22023';
+    end if;
+    return jsonb_build_object('ok', true);
+end;
+$$;
+
 revoke all on function public.mm_hash(text) from public, anon, authenticated;
 revoke all on function public.mm_new_token(text) from public, anon, authenticated;
 revoke all on function public.mm_require_device(text) from public, anon, authenticated;
@@ -889,5 +1012,10 @@ grant execute on function public.mm_delete_step(text, bigint) to anon, authentic
 grant execute on function public.mm_rotate_member_token(text, text) to anon, authenticated;
 grant execute on function public.mm_agent_heartbeat(text, text, text) to anon, authenticated;
 grant execute on function public.mm_upsert_agent(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.mm_agent_create_approval(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.mm_agent_approvals(text, text) to anon, authenticated;
+grant execute on function public.mm_approvals(text) to anon, authenticated;
+grant execute on function public.mm_decide_approval(text, bigint, text, text) to anon, authenticated;
+
 
 select 'Muse Multi RH Tech SQL-only backend siap. Kembali ke aplikasi lalu tekan Selesaikan penyiapan.' as hasil;

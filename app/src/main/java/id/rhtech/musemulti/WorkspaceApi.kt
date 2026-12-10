@@ -51,6 +51,19 @@ data class StepRecord(
     val parentTaskId: Long
 )
 
+data class ApprovalRecord(
+    val id: Long,
+    val requesterMemberId: String,
+    val action: String,
+    val reason: String,
+    val impact: String,
+    val status: String,
+    val note: String,
+    val decidedByMemberId: String,
+    val createdAt: String,
+    val decidedAt: String
+)
+
 data class AgentGrant(
     val memberId: String,
     val displayName: String,
@@ -302,6 +315,53 @@ object WorkspaceApi {
             JSONObject().put("p_device_token", deviceToken).put("p_id", stepId)
         )
     }
+
+    suspend fun approvals(
+        config: WorkspaceRecord,
+        deviceToken: String
+    ): List<ApprovalRecord> {
+        val array = rpcArray(
+            config,
+            "mm_approvals",
+            JSONObject().put("p_device_token", deviceToken)
+        )
+        return parseApprovals(array)
+    }
+
+    suspend fun decideApproval(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        approvalId: Long,
+        decision: String,
+        note: String
+    ) {
+        rpcObject(
+            config,
+            "mm_decide_approval",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_id", approvalId)
+                .put("p_decision", decision)
+                .put("p_note", note)
+        )
+    }
+
+    private fun parseApprovals(array: JSONArray): List<ApprovalRecord> =
+        List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            ApprovalRecord(
+                id = item.optLong("id"),
+                requesterMemberId = item.optString("requester_member_id"),
+                action = item.optString("action"),
+                reason = item.optString("reason"),
+                impact = item.optString("impact"),
+                status = item.optString("status", "pending"),
+                note = item.optString("note"),
+                decidedByMemberId = item.optString("decided_by_member_id"),
+                createdAt = item.optString("created_at"),
+                decidedAt = item.optString("decided_at")
+            )
+        }
 
     fun friendly(error: Throwable): String = when (error) {
         is WorkspaceException -> error.message ?: "Permintaan ditolak"

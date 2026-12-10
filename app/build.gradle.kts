@@ -12,11 +12,26 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20013
-        versionName = "2.0.0-alpha.13"
+        versionCode = 20014
+        versionName = "2.0.0-alpha.14"
+    }
+
+    signingConfigs {
+        val debugKeystorePath = System.getenv("DEBUG_KEYSTORE_PATH")
+        if (!debugKeystorePath.isNullOrBlank()) {
+            getByName("debug") {
+                storeFile = file(debugKeystorePath)
+                storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DEBUG_KEY_ALIAS")
+                keyPassword = System.getenv("DEBUG_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

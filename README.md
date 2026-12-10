@@ -4,7 +4,7 @@ Aplikasi Android alpha untuk membuka beberapa akun Muse dalam profil
 WebView yang terpisah, dilengkapi Ruang Kerja dan Tugas yang memakai
 proyek Supabase milik pengguna sendiri.
 
-Versi: `2.0.0-alpha.13`  
+Versi: `2.0.0-alpha.14`  
 Package: `id.rhtech.musemulti`
 
 ## Fitur
@@ -18,6 +18,9 @@ Package: `id.rhtech.musemulti`
 - Penyiapan backend SQL-only: salin SQL dari aplikasi, jalankan satu
   kali di SQL Editor proyek Supabase pengguna, lalu selesaikan
   penyiapan di aplikasi.
+- Pusat Persetujuan: agent meminta persetujuan Owner (tindakan,
+  alasan, dampak); Owner menyetujui atau menolak dari tab
+  Persetujuan. Keputusan tidak dapat diubah setelah dikirim.
 - Paket penyiapan agent yang tersimpan terenkripsi di perangkat.
 - Ruang Kerja untuk pesan tim dan Tugas untuk pekerjaan beserta
   langkah-langkahnya.

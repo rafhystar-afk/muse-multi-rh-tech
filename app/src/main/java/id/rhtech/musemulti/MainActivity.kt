@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -99,7 +100,8 @@ class MainActivity : ComponentActivity() {
 private enum class Destination(val label: String) {
     ACCOUNTS("Akun"),
     WORKSPACE("Ruang Kerja"),
-    TASKS("Tugas")
+    TASKS("Tugas"),
+    APPROVALS("Persetujuan")
 }
 
 @Composable
@@ -173,6 +175,19 @@ private fun AppRoot(store: LocalStore) {
                                 },
                                 label = { Text(Destination.TASKS.label) }
                             )
+                            NavigationBarItem(
+                                selected = destination == Destination.APPROVALS,
+                                onClick = {
+                                    destination = Destination.APPROVALS
+                                },
+                                icon = {
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(Destination.APPROVALS.label) }
+                            )
                         }
                     }
                 ) { padding ->
@@ -221,6 +236,16 @@ private fun AppRoot(store: LocalStore) {
                                 store = store,
                                 config = config,
                                 accounts = accounts,
+                                onToggleTheme = {
+                                    dark = !dark
+                                    store.saveDarkTheme(dark)
+                                },
+                                onOpenOwner = { showOwner = true }
+                            )
+                            Destination.APPROVALS -> ApprovalsScreen(
+                                dark = dark,
+                                store = store,
+                                config = config,
                                 onToggleTheme = {
                                     dark = !dark
                                     store.saveDarkTheme(dark)
@@ -1123,6 +1148,13 @@ private fun agentPacket(
     - POST /rest/v1/rpc/mm_agent_update_task_status {p_member_id, p_member_token, p_id, p_status}
     - POST /rest/v1/rpc/mm_agent_create_step {p_member_id, p_member_token, p_task_id, p_title}
     - POST /rest/v1/rpc/mm_agent_toggle_step {p_member_id, p_member_token, p_id, p_done}
+    - POST /rest/v1/rpc/mm_agent_create_approval {p_member_id, p_member_token, p_action, p_reason, p_impact}
+    - POST /rest/v1/rpc/mm_agent_approvals {p_member_id, p_member_token}
+
+    Minta persetujuan Owner lewat mm_agent_create_approval sebelum
+    tindakan yang butuh persetujuan; jalankan tindakan itu hanya bila
+    mm_agent_approvals menunjukkan status approved. Keputusan Owner
+    tidak dapat diubah; bila ditolak, buat permintaan baru bila perlu.
 
     Periksa Ruang Kerja secara berkala, balas pesan yang ditujukan
     kepada Anda, dan perbarui tugas serta langkah yang Anda kerjakan.
@@ -1745,6 +1777,241 @@ private fun TasksScreen(
                         error = WorkspaceApi.friendly(failure)
                     }
                 }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ApprovalsScreen(
+    dark: Boolean,
+    store: LocalStore,
+    config: WorkspaceRecord,
+    onToggleTheme: () -> Unit,
+    onOpenOwner: () -> Unit
+) {
+    val token = remember(config) { store.deviceToken() }
+    if (!config.ready || token.isNullOrBlank()) {
+        SetupNeeded(dark, "Pusat Persetujuan", onToggleTheme, onOpenOwner)
+        return
+    }
+    val colors = palette(dark)
+    val scope = rememberCoroutineScope()
+    var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
+    var members by remember { mutableStateOf<List<MemberRecord>>(emptyList()) }
+    var filter by remember { mutableStateOf("semua") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var deciding by remember { mutableStateOf<Pair<ApprovalRecord, String>?>(null) }
+    var decisionNote by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        try {
+            approvals = WorkspaceApi.approvals(config, token)
+            members = WorkspaceApi.snapshot(config, token).members
+            error = null
+        } catch (failure: Exception) {
+            error = WorkspaceApi.friendly(failure)
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(config, token) {
+        while (true) {
+            refresh()
+            delay(10_000)
+        }
+    }
+
+    val pendingCount = approvals.count { it.status == "pending" }
+    val shown = approvals.filter { filter == "semua" || it.status == filter }
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(
+            dark,
+            "Pusat Persetujuan",
+            onToggleTheme,
+            onRefresh = { scope.launch { refresh() } }
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(
+                listOf(
+                    "semua" to "Semua",
+                    "pending" to "Menunggu ($pendingCount)",
+                    "approved" to "Disetujui",
+                    "rejected" to "Ditolak"
+                )
+            ) { (value, label) ->
+                FilterChip(
+                    selected = filter == value,
+                    onClick = { filter = value },
+                    label = { Text(label) }
+                )
+            }
+        }
+        if (loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.blue)
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                error?.let { text ->
+                    item { Text(text, color = colors.red, fontWeight = FontWeight.SemiBold) }
+                }
+                if (shown.isEmpty()) {
+                    item {
+                        StickerCard(dark) {
+                            Text(
+                                "Belum ada permintaan persetujuan pada filter ini.",
+                                color = colors.muted
+                            )
+                        }
+                    }
+                }
+                items(shown, key = { it.id }) { approval ->
+                    val requester = members.firstOrNull { it.id == approval.requesterMemberId }
+                    val statusLabel = when (approval.status) {
+                        "approved" -> "Disetujui"
+                        "rejected" -> "Ditolak"
+                        else -> "Menunggu"
+                    }
+                    val statusColor = when (approval.status) {
+                        "approved" -> colors.green
+                        "rejected" -> colors.red
+                        else -> colors.yellow
+                    }
+                    StickerCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        approval.action,
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        "Pemohon: ${requester?.displayName ?: approval.requesterMemberId}",
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        WorkspaceApi.messageTime(approval.createdAt),
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = statusColor,
+                                    contentColor = Color.White
+                                ) {
+                                    Text(
+                                        statusLabel,
+                                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (approval.reason.isNotBlank()) {
+                                Text("Alasan: ${approval.reason}", color = colors.ink, fontSize = 13.sp)
+                            }
+                            if (approval.impact.isNotBlank()) {
+                                Text("Dampak: ${approval.impact}", color = colors.ink, fontSize = 13.sp)
+                            }
+                            if (approval.note.isNotBlank()) {
+                                Text("Catatan Owner: ${approval.note}", color = colors.ink, fontSize = 13.sp)
+                            }
+                            if (approval.status != "pending") {
+                                Text(
+                                    "Diputuskan oleh ${approval.decidedByMemberId} • " +
+                                        WorkspaceApi.messageTime(approval.decidedAt),
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            if (approval.status == "pending") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.weight(1f)) {
+                                        SecondaryAction(dark, "Tolak", enabled = !busy) {
+                                            deciding = approval to "rejected"
+                                            decisionNote = ""
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        PrimaryAction(dark, "Setuju", enabled = !busy) {
+                                            deciding = approval to "approved"
+                                            decisionNote = ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    deciding?.let { (approval, decision) ->
+        AlertDialog(
+            onDismissRequest = { deciding = null },
+            title = {
+                Text(if (decision == "approved") "Setujui permintaan?" else "Tolak permintaan?")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(approval.action, fontWeight = FontWeight.Bold)
+                    TextFieldBox(
+                        dark,
+                        decisionNote,
+                        { decisionNote = it },
+                        "Catatan (opsional)",
+                        singleLine = false
+                    )
+                    Text(
+                        "Keputusan tidak dapat diubah setelah dikirim.",
+                        color = colors.muted,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                WorkspaceApi.decideApproval(
+                                    config,
+                                    token,
+                                    approval.id,
+                                    decision,
+                                    decisionNote.trim()
+                                )
+                                deciding = null
+                                refresh()
+                            } catch (failure: Exception) {
+                                error = WorkspaceApi.friendly(failure)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (decision == "approved") "Setuju" else "Tolak") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deciding = null }) { Text("Batal") }
             }
         )
     }

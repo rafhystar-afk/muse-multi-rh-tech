@@ -52,3 +52,25 @@ berisi kredensial anggota dan tidak boleh dibagikan ke pihak lain.
 
 Setelah bootstrap, agent dapat dibuat atau tokennya diputar dari
 Profil Owner. Membuat ulang paket membatalkan token agent lama.
+
+## 7. Pusat Persetujuan
+
+Agent meminta persetujuan lewat RPC `mm_agent_create_approval`
+dengan tindakan, alasan, dan dampak. Permintaan tampil di tab
+**Persetujuan** untuk Owner, lengkap dengan status Menunggu,
+Disetujui, atau Ditolak. Owner mengetuk Setuju atau Tolak dan dapat
+menulis catatan; keputusan tidak dapat diubah setelah dikirim.
+
+Agent wajib memeriksa `mm_agent_approvals` miliknya dan hanya
+menjalankan tindakan setelah statusnya Disetujui. Menjalankan ulang
+SQL penyiapan terbaru menambah tabel dan fungsi persetujuan tanpa
+menghapus data dan tanpa mengaktifkan ulang bootstrap.
+
+## 8. Pasang alpha.14 (uninstall terakhir)
+
+APK alpha.14 memakai keystore debug tetap yang baru, sedangkan kunci
+alpha.13 sudah hilang bersama runner CI. Karena itu alpha.14 tidak
+dapat dipasang menimpa alpha.12/alpha.13: uninstall aplikasi lama
+dulu, pasang alpha.14, lalu isi ulang Profil Owner, daftar ulang
+perangkat, dan tambah/login agent. Mulai alpha.15, update memakai
+keystore yang sama sehingga dapat dipasang menimpa tanpa uninstall.
