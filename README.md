@@ -54,13 +54,12 @@ dapat berubah antar-build, sehingga Android dapat menolak update
 dari APK alpha sebelumnya. Jangan uninstall sebelum mempertimbangkan
 bahwa konfigurasi lokal dan token perangkat akan ikut terhapus.
 
-## Status dan hak cipta
+## Status dan lisensi
 
 Ini aplikasi tidak resmi dan tidak berafiliasi dengan Muse atau
 Supabase. Pengguna bertanggung jawab atas akun, proyek Supabase, dan
 data mereka sendiri.
 
 Implementasi aplikasi dan backend SQL dalam repo ini adalah karya
-orisinal RH Tech. Tidak ada berkas LICENSE yang disertakan; hak cipta
-tetap pada pemiliknya dan publikasi repo tidak memberikan izin
-penggunaan ulang di luar yang diizinkan hukum.
+orisinal RH Tech dan dilisensikan di bawah
+[Apache License 2.0](LICENSE). Lihat juga [NOTICE](NOTICE).
