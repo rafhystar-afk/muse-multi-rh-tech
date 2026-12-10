@@ -19,8 +19,14 @@ Package: `id.rhtech.musemulti`
   kali di SQL Editor proyek Supabase pengguna, lalu selesaikan
   penyiapan di aplikasi.
 - Pusat Persetujuan: agent meminta persetujuan Owner (tindakan,
-  alasan, dampak); Owner menyetujui atau menolak dari tab
-  Persetujuan. Keputusan tidak dapat diubah setelah dikirim.
+  alasan, dampak); Owner menyetujui atau menolak dari bagian
+  Persetujuan di bawah pesan Ruang Kerja. Keputusan tidak dapat
+  diubah setelah dikirim.
+- Pilihan untuk Bos: agent mengirim satu set pilihan (judul,
+  deskripsi, plus-minus tiap opsi); Owner mengetuk satu opsi untuk
+  memilih. Pilihan tersimpan di Supabase dan terlihat oleh agent;
+  pilihan yang sudah diputuskan tidak dapat diubah kecuali set
+  pilihan baru.
 - Paket penyiapan agent yang tersimpan terenkripsi di perangkat.
 - Ruang Kerja untuk pesan tim dan Tugas untuk pekerjaan beserta
   langkah-langkahnya.

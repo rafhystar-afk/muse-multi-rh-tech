@@ -56,17 +56,32 @@ Profil Owner. Membuat ulang paket membatalkan token agent lama.
 ## 7. Pusat Persetujuan
 
 Agent meminta persetujuan lewat RPC `mm_agent_create_approval`
-dengan tindakan, alasan, dan dampak. Permintaan tampil di tab
-**Persetujuan** untuk Owner, lengkap dengan status Menunggu,
-Disetujui, atau Ditolak. Owner mengetuk Setuju atau Tolak dan dapat
-menulis catatan; keputusan tidak dapat diubah setelah dikirim.
+dengan tindakan, alasan, dan dampak. Permintaan tampil di bawah
+pesan pada halaman **Ruang Kerja**, diawali banner "Persetujuan
+menunggu • N", lengkap dengan status Menunggu, Disetujui, atau
+Ditolak. Owner mengetuk Setuju atau Tolak dan dapat menulis
+catatan; keputusan tidak dapat diubah setelah dikirim.
 
 Agent wajib memeriksa `mm_agent_approvals` miliknya dan hanya
 menjalankan tindakan setelah statusnya Disetujui. Menjalankan ulang
 SQL penyiapan terbaru menambah tabel dan fungsi persetujuan tanpa
 menghapus data dan tanpa mengaktifkan ulang bootstrap.
 
-## 8. Pasang alpha.14 (uninstall terakhir)
+## 8. Pilihan untuk Bos
+
+Agent mengirim satu set pilihan lewat RPC
+`mm_agent_create_choice_set` (judul, deskripsi, dan daftar opsi
+berisi label, deskripsi, plus, dan minus). Set pilihan tampil di
+bawah pesan pada halaman **Ruang Kerja**, diawali banner "Pilihan
+untuk Bos • N". Owner mengetuk **Pilih opsi ini** pada satu opsi;
+pilihan tersimpan lewat RPC `mm_decide_choice` dan terlihat oleh
+agent lewat `mm_agent_choice_sets`. Pilihan yang sudah diputuskan
+tidak dapat diubah; agent mengirim set pilihan baru bila perlu.
+Menjalankan ulang SQL penyiapan terbaru menambah tabel dan fungsi
+pilihan tanpa menghapus data dan tanpa mengaktifkan ulang
+bootstrap.
+
+## 9. Pasang alpha.14 (uninstall terakhir)
 
 APK alpha.14 memakai keystore debug tetap yang baru, sedangkan kunci
 alpha.13 sudah hilang bersama runner CI. Karena itu alpha.14 tidak

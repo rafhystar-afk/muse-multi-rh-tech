@@ -14,3 +14,10 @@ dampak) dan memeriksa `mm_agent_approvals` miliknya. Jalankan
 tindakan hanya setelah statusnya `approved`; keputusan yang sudah
 dibuat Owner tidak dapat diubah, jadi buat permintaan baru bila
 perlu.
+
+Untuk menawarkan pilihan kepada Owner, agent mengirim satu set
+pilihan lewat `mm_agent_create_choice_set` (judul, deskripsi, dan
+opsi berisi label, deskripsi, plus, minus; minimal 2 opsi) lalu
+memeriksa `mm_agent_choice_sets` miliknya. Pilihan yang sudah
+diputuskan Owner tidak dapat diubah; kirim set pilihan baru bila
+perlu.

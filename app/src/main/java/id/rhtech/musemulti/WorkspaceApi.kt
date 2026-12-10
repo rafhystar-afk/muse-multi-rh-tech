@@ -55,6 +55,7 @@ data class ApprovalRecord(
     val id: Long,
     val requesterMemberId: String,
     val action: String,
+    val detail: String,
     val reason: String,
     val impact: String,
     val status: String,
@@ -62,6 +63,29 @@ data class ApprovalRecord(
     val decidedByMemberId: String,
     val createdAt: String,
     val decidedAt: String
+)
+
+data class ChoiceOptionRecord(
+    val id: Long,
+    val setId: Long,
+    val label: String,
+    val detail: String,
+    val pros: String,
+    val cons: String,
+    val position: Int
+)
+
+data class ChoiceSetRecord(
+    val id: Long,
+    val requesterMemberId: String,
+    val title: String,
+    val description: String,
+    val status: String,
+    val decidedOptionId: Long,
+    val decidedByMemberId: String,
+    val createdAt: String,
+    val decidedAt: String,
+    val options: List<ChoiceOptionRecord>
 )
 
 data class AgentGrant(
@@ -353,6 +377,7 @@ object WorkspaceApi {
                 id = item.optLong("id"),
                 requesterMemberId = item.optString("requester_member_id"),
                 action = item.optString("action"),
+                detail = item.optString("detail"),
                 reason = item.optString("reason"),
                 impact = item.optString("impact"),
                 status = item.optString("status", "pending"),
@@ -362,6 +387,60 @@ object WorkspaceApi {
                 decidedAt = item.optString("decided_at")
             )
         }
+
+    suspend fun choiceSets(
+        config: WorkspaceRecord,
+        deviceToken: String
+    ): List<ChoiceSetRecord> {
+        val array = rpcArray(
+            config,
+            "mm_choice_sets",
+            JSONObject().put("p_device_token", deviceToken)
+        )
+        return List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            val options = item.optJSONArray("options") ?: JSONArray()
+            ChoiceSetRecord(
+                id = item.optLong("id"),
+                requesterMemberId = item.optString("requester_member_id"),
+                title = item.optString("title"),
+                description = item.optString("description"),
+                status = item.optString("status", "pending"),
+                decidedOptionId = item.optLong("decided_option_id"),
+                decidedByMemberId = item.optString("decided_by_member_id"),
+                createdAt = item.optString("created_at"),
+                decidedAt = item.optString("decided_at"),
+                options = List(options.length()) { optionIndex ->
+                    val option = options.getJSONObject(optionIndex)
+                    ChoiceOptionRecord(
+                        id = option.optLong("id"),
+                        setId = option.optLong("set_id", item.optLong("id")),
+                        label = option.optString("label"),
+                        detail = option.optString("detail"),
+                        pros = option.optString("pros"),
+                        cons = option.optString("cons"),
+                        position = option.optInt("position", optionIndex)
+                    )
+                }.sortedBy { it.position }
+            )
+        }
+    }
+
+    suspend fun decideChoice(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        setId: Long,
+        optionId: Long
+    ) {
+        rpcObject(
+            config,
+            "mm_decide_choice",
+            JSONObject()
+                .put("p_device_token", deviceToken)
+                .put("p_set_id", setId)
+                .put("p_option_id", optionId)
+        )
+    }
 
     fun friendly(error: Throwable): String = when (error) {
         is WorkspaceException -> error.message ?: "Permintaan ditolak"
@@ -374,6 +453,11 @@ object WorkspaceApi {
     fun messageTime(iso: String): String {
         val parsed = parseIso(iso) ?: return ""
         return SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID")).format(parsed)
+    }
+
+    fun approvalTime(iso: String): String {
+        val parsed = parseIso(iso) ?: return ""
+        return SimpleDateFormat("dd MMM yyyy • HH.mm", Locale("id", "ID")).format(parsed)
     }
 
     private fun parseIso(value: String): java.util.Date? {

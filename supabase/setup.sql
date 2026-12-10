@@ -86,6 +86,7 @@ create table if not exists public.approvals (
     id bigint generated always as identity primary key,
     requester_member_id text not null references public.members(member_id) on delete cascade,
     action text not null check (char_length(trim(action)) between 1 and 240),
+    detail text not null default '' check (char_length(detail) <= 2000),
     reason text not null default '' check (char_length(reason) <= 2000),
     impact text not null default '' check (char_length(impact) <= 2000),
     status text not null default 'pending'
@@ -94,6 +95,30 @@ create table if not exists public.approvals (
     decided_by_member_id text references public.members(member_id) on delete set null,
     created_at timestamptz not null default now(),
     decided_at timestamptz
+);
+
+
+create table if not exists public.choice_sets (
+    id bigint generated always as identity primary key,
+    requester_member_id text not null references public.members(member_id) on delete cascade,
+    title text not null check (char_length(trim(title)) between 1 and 240),
+    description text not null default '' check (char_length(description) <= 2000),
+    status text not null default 'pending'
+        check (status in ('pending', 'decided')),
+    decided_option_id bigint,
+    decided_by_member_id text references public.members(member_id) on delete set null,
+    created_at timestamptz not null default now(),
+    decided_at timestamptz
+);
+
+create table if not exists public.choice_options (
+    id bigint generated always as identity primary key,
+    set_id bigint not null references public.choice_sets(id) on delete cascade,
+    label text not null check (char_length(trim(label)) between 1 and 240),
+    detail text not null default '' check (char_length(detail) <= 2000),
+    pros text not null default '' check (char_length(pros) <= 1000),
+    cons text not null default '' check (char_length(cons) <= 1000),
+    position integer not null default 0 check (position >= 0)
 );
 
 create table if not exists public.mm_setup (
@@ -119,13 +144,16 @@ alter table public.tasks enable row level security;
 alter table public.task_steps enable row level security;
 alter table public.member_status enable row level security;
 alter table public.approvals enable row level security;
+alter table public.choice_sets enable row level security;
+alter table public.choice_options enable row level security;
 alter table public.devices enable row level security;
 alter table public.mm_setup enable row level security;
 
 revoke all on table
     public.members, public.messages, public.message_retracts,
     public.tasks, public.task_steps, public.member_status,
-    public.devices, public.mm_setup, public.approvals
+    public.devices, public.mm_setup, public.approvals,
+    public.choice_sets, public.choice_options
 from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 
@@ -882,6 +910,7 @@ create or replace function public.mm_agent_create_approval(
     p_member_id text,
     p_member_token text,
     p_action text,
+    p_detail text default '',
     p_reason text default '',
     p_impact text default ''
 )
@@ -897,10 +926,11 @@ begin
     if char_length(trim(coalesce(p_action, ''))) not between 1 and 240 then
         raise exception 'Tindakan harus 1-240 karakter' using errcode = '22023';
     end if;
-    insert into public.approvals(requester_member_id, action, reason, impact)
+    insert into public.approvals(requester_member_id, action, detail, reason, impact)
     values (
         p_member_id,
         left(trim(p_action), 240),
+        left(coalesce(p_detail, ''), 2000),
         left(coalesce(p_reason, ''), 2000),
         left(coalesce(p_impact, ''), 2000)
     )
@@ -923,7 +953,7 @@ begin
     return coalesce((
         select jsonb_agg(row_to_json(x)::jsonb order by x.id desc)
         from (
-            select id, requester_member_id, action, reason, impact, status,
+            select id, requester_member_id, action, detail, reason, impact, status,
                    note, decided_by_member_id, created_at, decided_at
             from public.approvals
             where requester_member_id = p_member_id
@@ -944,7 +974,7 @@ begin
     return coalesce((
         select jsonb_agg(row_to_json(x)::jsonb order by x.id desc)
         from (
-            select id, requester_member_id, action, reason, impact, status,
+            select id, requester_member_id, action, detail, reason, impact, status,
                    note, decided_by_member_id, created_at, decided_at
             from public.approvals
             order by id desc
@@ -984,6 +1014,164 @@ begin
 end;
 $$;
 
+
+create or replace function public.mm_agent_create_choice_set(
+    p_member_id text,
+    p_member_token text,
+    p_title text,
+    p_description text default '',
+    p_options jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_id bigint;
+    v_option jsonb;
+    v_position integer := 0;
+begin
+    perform public.mm_require_member(p_member_id, p_member_token);
+    if char_length(trim(coalesce(p_title, ''))) not between 1 and 240 then
+        raise exception 'Judul pilihan harus 1-240 karakter' using errcode = '22023';
+    end if;
+    if coalesce(jsonb_array_length(coalesce(p_options, '[]'::jsonb)), 0) < 2 then
+        raise exception 'Set pilihan butuh minimal 2 opsi' using errcode = '22023';
+    end if;
+    insert into public.choice_sets(requester_member_id, title, description)
+    values (
+        p_member_id,
+        left(trim(p_title), 240),
+        left(coalesce(p_description, ''), 2000)
+    )
+    returning id into v_id;
+    for v_option in
+        select value from jsonb_array_elements(coalesce(p_options, '[]'::jsonb))
+    loop
+        if char_length(trim(coalesce(v_option->>'label', ''))) between 1 and 240 then
+            insert into public.choice_options(set_id, label, detail, pros, cons, position)
+            values (
+                v_id,
+                left(trim(v_option->>'label'), 240),
+                left(coalesce(v_option->>'detail', ''), 2000),
+                left(coalesce(v_option->>'pros', ''), 1000),
+                left(coalesce(v_option->>'cons', ''), 1000),
+                v_position
+            );
+            v_position := v_position + 1;
+        end if;
+    end loop;
+    if v_position < 2 then
+        raise exception 'Set pilihan butuh minimal 2 opsi valid' using errcode = '22023';
+    end if;
+    return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function public.mm_agent_choice_sets(
+    p_member_id text,
+    p_member_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public.mm_require_member(p_member_id, p_member_token);
+    return coalesce((
+        select jsonb_agg(jsonb_build_object(
+            'id', cs.id,
+            'requester_member_id', cs.requester_member_id,
+            'title', cs.title,
+            'description', cs.description,
+            'status', cs.status,
+            'decided_option_id', cs.decided_option_id,
+            'decided_by_member_id', cs.decided_by_member_id,
+            'created_at', cs.created_at,
+            'decided_at', cs.decided_at,
+            'options', coalesce((
+                select jsonb_agg(row_to_json(o)::jsonb order by o.position, o.id)
+                from (
+                    select id, set_id, label, detail, pros, cons, position
+                    from public.choice_options
+                    where set_id = cs.id
+                ) o
+            ), '[]'::jsonb)
+        ) order by cs.id desc)
+        from public.choice_sets cs
+        where cs.requester_member_id = p_member_id
+    ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.mm_choice_sets(p_device_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public.mm_require_device(p_device_token);
+    return coalesce((
+        select jsonb_agg(jsonb_build_object(
+            'id', cs.id,
+            'requester_member_id', cs.requester_member_id,
+            'title', cs.title,
+            'description', cs.description,
+            'status', cs.status,
+            'decided_option_id', cs.decided_option_id,
+            'decided_by_member_id', cs.decided_by_member_id,
+            'created_at', cs.created_at,
+            'decided_at', cs.decided_at,
+            'options', coalesce((
+                select jsonb_agg(row_to_json(o)::jsonb order by o.position, o.id)
+                from (
+                    select id, set_id, label, detail, pros, cons, position
+                    from public.choice_options
+                    where set_id = cs.id
+                ) o
+            ), '[]'::jsonb)
+        ) order by cs.id desc)
+        from public.choice_sets cs
+    ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.mm_decide_choice(
+    p_device_token text,
+    p_set_id bigint,
+    p_option_id bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_member_id text := public.mm_require_device(p_device_token);
+begin
+    if not exists (
+        select 1 from public.choice_options
+        where id = p_option_id and set_id = p_set_id
+    ) then
+        raise exception 'Opsi tidak ditemukan pada set pilihan ini' using errcode = '22023';
+    end if;
+    update public.choice_sets
+    set status = 'decided',
+        decided_option_id = p_option_id,
+        decided_by_member_id = v_member_id,
+        decided_at = now()
+    where id = p_set_id and status = 'pending';
+    if not found then
+        raise exception 'Set pilihan tidak ditemukan atau sudah diputuskan'
+            using errcode = '22023';
+    end if;
+    return jsonb_build_object('ok', true);
+end;
+$$;
+
 revoke all on function public.mm_hash(text) from public, anon, authenticated;
 revoke all on function public.mm_new_token(text) from public, anon, authenticated;
 revoke all on function public.mm_require_device(text) from public, anon, authenticated;
@@ -1012,10 +1200,16 @@ grant execute on function public.mm_delete_step(text, bigint) to anon, authentic
 grant execute on function public.mm_rotate_member_token(text, text) to anon, authenticated;
 grant execute on function public.mm_agent_heartbeat(text, text, text) to anon, authenticated;
 grant execute on function public.mm_upsert_agent(text, text, text, text, text) to anon, authenticated;
-grant execute on function public.mm_agent_create_approval(text, text, text, text, text) to anon, authenticated;
+
 grant execute on function public.mm_agent_approvals(text, text) to anon, authenticated;
 grant execute on function public.mm_approvals(text) to anon, authenticated;
 grant execute on function public.mm_decide_approval(text, bigint, text, text) to anon, authenticated;
+grant execute on function public.mm_agent_create_approval(text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.mm_agent_create_choice_set(text, text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.mm_agent_choice_sets(text, text) to anon, authenticated;
+grant execute on function public.mm_choice_sets(text) to anon, authenticated;
+grant execute on function public.mm_decide_choice(text, bigint, bigint) to anon, authenticated;
+
 
 
 select 'Muse Multi RH Tech SQL-only backend siap. Kembali ke aplikasi lalu tekan Selesaikan penyiapan.' as hasil;
