@@ -1272,7 +1272,6 @@ private fun SetupNeeded(
     }
 }
 
-@Composable
 /** Arahan saat ikon anggota diketuk: buka akunnya, atau jelaskan kenapa belum bisa. */
 private data class MemberOpenPrompt(
     val title: String,
@@ -1280,6 +1279,7 @@ private data class MemberOpenPrompt(
     val account: AccountRecord? = null
 )
 
+@Composable
 private fun WorkspaceScreen(
     dark: Boolean,
     store: LocalStore,
