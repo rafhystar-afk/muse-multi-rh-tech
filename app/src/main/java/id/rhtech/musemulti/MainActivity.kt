@@ -1209,32 +1209,25 @@ private fun ParticipantsScreen(
 
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        AppHeader(dark, "Peserta Ruang Kerja", onToggleTheme)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Kembali",
-                    tint = colors.ink
+                    tint = colors.blue
                 )
             }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Peserta Ruang Kerja",
-                    color = colors.ink,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
-                )
-                Text("Ruang Kerja — Peserta", color = colors.muted, fontSize = 12.sp)
-            }
-            RoundIconButton(dark, "Ganti tema", onToggleTheme) {
-                Icon(
-                    if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = "Ganti tema"
-                )
-            }
+            Text(
+                "Kembali",
+                color = colors.blue,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.clickable { onBack() }
+            )
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -1885,19 +1878,11 @@ private fun WorkspaceScreen(
                 ) {
                     if (pendingApprovals.isNotEmpty()) {
                         item {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFF59E0B),
-                                contentColor = Color.White
-                            ) {
-                                Text(
-                                    "Persetujuan menunggu • ${pendingApprovals.size}",
-                                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 15.sp
-                                )
-                            }
+                            SectionBanner(
+                                dark,
+                                colors.softYellow,
+                                "Persetujuan menunggu • ${pendingApprovals.size}"
+                            )
                         }
                     }
                     items(sortedApprovals, key = { "approval-${it.id}" }) { approval ->
@@ -1914,19 +1899,11 @@ private fun WorkspaceScreen(
                         )
                     }
                     items(choiceSets.take(3), key = { "choice-${it.id}" }) { set ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.blue,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                "Pilihan untuk Bos • ${set.options.size}",
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                fontWeight = FontWeight.Black,
-                                fontSize = 15.sp
-                            )
-                        }
+                        SectionBanner(
+                            dark,
+                            colors.softBlue,
+                            "Pilihan untuk Bos • ${set.options.size}"
+                        )
                         if (set.title.isNotBlank()) {
                             Text(
                                 set.title,
@@ -2277,15 +2254,8 @@ private fun FileCard(
     onOpen: () -> Unit
 ) {
     val colors = palette(dark)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.softBlue,
-        contentColor = colors.ink,
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
-    ) {
+    StickerCard(dark, fill = colors.softBlue) {
         Column(
-            Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2318,7 +2288,8 @@ private fun FileCard(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.blue,
                     contentColor = Color.White
-                )
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
             ) { Text("Buka / Unduh", fontWeight = FontWeight.Bold) }
         }
     }
@@ -2337,10 +2308,15 @@ private fun ApprovalCard(
         "rejected" -> "Ditolak"
         else -> "Menunggu"
     }
-    val statusColor = when (approval.status) {
+    val statusFill = when (approval.status) {
+        "approved" -> colors.softGreen
+        "rejected" -> colors.softRed
+        else -> colors.softYellow
+    }
+    val statusTextColor = when (approval.status) {
         "approved" -> colors.green
         "rejected" -> colors.red
-        else -> Color(0xFFF59E0B)
+        else -> colors.amberText
     }
     StickerCard(dark) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2366,8 +2342,9 @@ private fun ApprovalCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = statusColor,
-                    contentColor = Color.White
+                    color = statusFill,
+                    contentColor = statusTextColor,
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
                 ) {
                     Text(
                         statusLabel,
@@ -2422,7 +2399,8 @@ private fun ApprovalCard(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.green,
                             contentColor = Color.White
-                        )
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
                     ) { Text("Setuju", fontWeight = FontWeight.Bold) }
                     Button(
                         onClick = { onDecide("rejected") },
@@ -2431,7 +2409,8 @@ private fun ApprovalCard(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.red,
                             contentColor = Color.White
-                        )
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
                     ) { Text("Tolak", fontWeight = FontWeight.Bold) }
                 }
             }
@@ -2456,18 +2435,11 @@ private fun ChoiceOptionCard(
             append("Minus: ${option.cons}.")
         }
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.card,
-        contentColor = colors.ink,
-        border = androidx.compose.foundation.BorderStroke(
-            if (chosen) 2.dp else 1.5.dp,
-            if (chosen) colors.blue else colors.line
-        )
+    StickerCard(
+        dark,
+        borderColor = if (chosen) colors.blue else null
     ) {
         Column(
-            Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2491,8 +2463,9 @@ private fun ChoiceOptionCard(
                 if (chosen) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.green,
-                        contentColor = Color.White
+                        color = colors.softGreen,
+                        contentColor = colors.green,
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
                     ) {
                         Text(
                             "Dipilih",
@@ -2519,7 +2492,8 @@ private fun ChoiceOptionCard(
                     contentColor = if (chosen) Color.White else colors.ink,
                     disabledContainerColor = if (chosen) colors.blue else colors.muted.copy(alpha = 0.25f),
                     disabledContentColor = if (chosen) Color.White else colors.ink
-                )
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
             ) {
                 Text(
                     if (decided && chosen) "Opsi terpilih" else "Pilih opsi ini",

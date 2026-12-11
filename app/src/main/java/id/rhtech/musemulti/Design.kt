@@ -58,7 +58,10 @@ data class Palette(
     val green: Color,
     val red: Color,
     val softBlue: Color,
-    val softYellow: Color
+    val softYellow: Color,
+    val softGreen: Color,
+    val softRed: Color,
+    val amberText: Color
 )
 
 fun palette(dark: Boolean): Palette = if (dark) {
@@ -73,7 +76,10 @@ fun palette(dark: Boolean): Palette = if (dark) {
         green = Color(0xFF34D399),
         red = Color(0xFFFB7185),
         softBlue = Color(0xFF12314D),
-        softYellow = Color(0xFF3A3212)
+        softYellow = Color(0xFF3A3212),
+        softGreen = Color(0xFF0C2E21),
+        softRed = Color(0xFF3B1116),
+        amberText = Color(0xFFFBBF24)
     )
 } else {
     Palette(
@@ -87,7 +93,10 @@ fun palette(dark: Boolean): Palette = if (dark) {
         green = Color(0xFF059669),
         red = Color(0xFFDC2626),
         softBlue = Color(0xFFE0F2FE),
-        softYellow = Color(0xFFFEF9C3)
+        softYellow = Color(0xFFFEF9C3),
+        softGreen = Color(0xFFD1FAE5),
+        softRed = Color(0xFFFEE2E2),
+        amberText = Color(0xFF92400E)
     )
 }
 
@@ -190,6 +199,7 @@ fun StickerCard(
     dark: Boolean,
     modifier: Modifier = Modifier,
     fill: Color? = null,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -209,10 +219,29 @@ fun StickerCard(
             shape = RoundedCornerShape(18.dp),
             color = fill ?: colors.card,
             contentColor = colors.ink,
-            border = BorderStroke(1.5.dp, colors.line)
+            border = BorderStroke(1.5.dp, borderColor ?: colors.line)
         ) {
             Box(Modifier.padding(14.dp)) { content() }
         }
+    }
+}
+
+/** Banner bagian di dalam Ruang Kerja (Persetujuan / Pilihan): memakai bahasa
+ *  Sticker Pop yang sama dengan kartu — isi lembut, teks tinta, bingkai 1.5dp
+ *  dan bayangan stiker 18dp — bukan permukaan warna penuh. */
+@Composable
+fun SectionBanner(
+    dark: Boolean,
+    fill: Color,
+    text: String
+) {
+    StickerCard(dark, fill = fill) {
+        Text(
+            text,
+            color = palette(dark).ink,
+            fontWeight = FontWeight.Black,
+            fontSize = 15.sp
+        )
     }
 }
 

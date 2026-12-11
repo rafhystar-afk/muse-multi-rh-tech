@@ -171,3 +171,27 @@ ulang SQL penyiapan terbaru aman untuk proyek yang sudah
 bootstrap. APK memakai keystore debug tetap yang sama dengan
 alpha.14/alpha.15/alpha.16, sehingga dapat dipasang menimpa
 alpha.16 tanpa uninstall.
+
+## 13. Penyelarasan tampilan alpha.13 (alpha.18)
+
+Semua fitur alpha.14–alpha.17 tetap ada dan tidak berubah perilakunya.
+Yang berubah hanya tampilannya, diselaraskan ke sistem desain alpha.13
+yang sudah disetujui: Sticker Pop putih Clean Light + mode gelap
+Midnight Orbit, header minimal AppHeader (logo 42dp, judul 19sp),
+logo Minimal Wordmark RH Tech, dan toggle bulan/matahari.
+
+- Banner "Persetujuan menunggu" dan "Pilihan untuk Bos" di Ruang Kerja
+  kini memakai SectionBanner: isi lembut (softYellow/softBlue), teks
+  tinta, bingkai 1.5dp, dan bayangan stiker 18dp — bukan lagi permukaan
+  warna penuh.
+- Kartu berkas Drive, kartu opsi pilihan, dan pil status Persetujuan
+  memakai StickerCard / isi lembut yang sama; tombol Setuju/Tolak,
+  "Buka / Unduh", dan "Pilih opsi ini" mendapat bingkai 1.5dp.
+- Header halaman Peserta Ruang Kerja kini memakai AppHeader yang sama
+  dengan halaman lain, ditambah baris "Kembali" seperti halaman akun.
+- Palet diperluas dengan softGreen, softRed, dan amberText untuk pil
+  status, mengikuti softBlue/softYellow yang sudah ada.
+
+Backend: tidak ada perubahan Supabase di alpha.18. APK memakai
+keystore debug tetap yang sama dengan alpha.14/alpha.15/alpha.16/
+alpha.17, sehingga dapat dipasang menimpa alpha.17 tanpa uninstall.
