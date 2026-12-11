@@ -1923,6 +1923,7 @@ private fun ParticipantsScreen(
                                         busy = false
                                     }
                                 }
+                                }
                                 )
                             }
                         }
