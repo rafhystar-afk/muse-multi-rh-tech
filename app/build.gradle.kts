@@ -93,4 +93,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     testImplementation("junit:junit:4.13.2")
+    // org.json asli untuk unit test JVM: android.jar hanya berisi stub
+    // org.json yang melempar RuntimeException("Stub!") — tanpa ini,
+    // DownloadHistoryTest (round-trip JSON) selalu gagal di CI.
+    testImplementation("org.json:json:20240303")
 }
