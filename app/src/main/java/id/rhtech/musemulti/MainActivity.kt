@@ -7,7 +7,6 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -497,7 +496,7 @@ private fun DockIcon(
 
 /** Slot bilah bawah: lingkaran 48dp + label di bawahnya. Ukuran
  *  lingkaran dan label SELALU sama — saat dipilih, yang berubah
- *  HANYA warna (animasi warna singkat, tanpa perubahan tata letak).
+ *  HANYA warna isi lingkaran/ikon/label, tanpa perubahan tata letak.
  *  Label memakai satu ukuran (10sp) dan satu bobot agar tidak ada
  *  yang bergeser saat tab diklik. */
 @Composable
@@ -506,29 +505,23 @@ private fun BottomBarSlot(
     dest: Destination,
     selected: Boolean,
     badge: Int,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = palette(dark)
-    val circleFill by animateColorAsState(
-        if (selected) colors.navy else colors.lightBlue,
-        label = "barCircle"
-    )
-    val iconTint by animateColorAsState(
-        if (selected) Color.White
-        else if (dark) colors.accentBlue else colors.navy,
-        label = "barIcon"
-    )
-    val labelColor by animateColorAsState(
-        if (selected) {
-            if (dark) colors.accentBlue else colors.navy
-        } else {
-            colors.muted
-        },
-        label = "barLabel"
-    )
+    // Warna dihitung langsung (tanpa animasi): saat dipilih, yang
+    // berubah HANYA warna lingkaran/ikon/label — ukuran dan posisi
+    // slot tidak pernah berubah.
+    val circleFill = if (selected) colors.navy else colors.lightBlue
+    val iconTint = if (selected) Color.White
+    else if (dark) colors.accentBlue else colors.navy
+    val labelColor = if (selected) {
+        if (dark) colors.accentBlue else colors.navy
+    } else {
+        colors.muted
+    }
     Column(
-        Modifier
-            .weight(1f)
+        modifier
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -584,6 +577,7 @@ private fun StaticBottomBar(
                     dest = dest,
                     selected = destination == dest,
                     badge = if (dest == Destination.HOME) unreadTotal else 0,
+                    modifier = Modifier.weight(1f),
                     onClick = { onDestination(dest) }
                 )
             }
