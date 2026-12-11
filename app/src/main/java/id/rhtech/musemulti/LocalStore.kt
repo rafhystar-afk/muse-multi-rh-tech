@@ -346,6 +346,17 @@ class LocalStore(context: Context) {
             .edit().putBoolean("auto_update_check", enabled).apply()
     }
 
+    /** Bunyi geser kartu deck Beranda (efek "flick" hasil sintesis;
+     *  default menyala). */
+    fun cardSoundEnabled(): Boolean =
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .getBoolean("card_sound", true)
+
+    fun saveCardSoundEnabled(enabled: Boolean) {
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .edit().putBoolean("card_sound", enabled).apply()
+    }
+
     fun lastUpdateCheckMs(): Long =
         app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
             .getLong("last_update_check_ms", 0L)

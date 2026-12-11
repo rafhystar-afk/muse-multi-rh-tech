@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +82,7 @@ data class Palette(
     val navyCard: Color,
     val lightBlue: Color,
     val accentBlue: Color,
+    val cobalt: Color,
     val green: Color,
     val red: Color,
     val amber: Color,
@@ -101,6 +103,7 @@ fun palette(dark: Boolean): Palette = if (dark) {
         navyCard = Color(0xFF14324F),
         lightBlue = Color(0xFF182C46),
         accentBlue = Color(0xFF8FBCEA),
+        cobalt = Color(0xFF5B9BF5),
         green = Color(0xFF34D399),
         red = Color(0xFFFB7185),
         amber = Color(0xFFFBBF24),
@@ -120,6 +123,7 @@ fun palette(dark: Boolean): Palette = if (dark) {
         navyCard = Color(0xFF0A2540),
         lightBlue = Color(0xFFDCE9F7),
         accentBlue = Color(0xFF8FBCEA),
+        cobalt = Color(0xFF2D7FF9),
         green = Color(0xFF059669),
         red = Color(0xFFDC2626),
         amber = Color(0xFFB45309),
@@ -563,8 +567,59 @@ fun DotMatrixIndicator(dark: Boolean, percent: Int, dots: Int = 15) {
     }
 }
 
-/** Grafik batang kapsul 7 hari (ide umum dari referensi; digambar
- *  bersih): label hari + jumlah; hari ini memakai warna amber. */
+/** Campur warna dengan warna lain (0 = warna asal, 1 = warna campur). */
+private fun Color.mixed(with: Color, fraction: Float): Color = Color(
+    red = red + (with.red - red) * fraction,
+    green = green + (with.green - green) * fraction,
+    blue = blue + (with.blue - blue) * fraction,
+    alpha = alpha
+)
+
+/** Gradien kartu deck per warna agent (ide umum dari referensi;
+ *  digambar bersih): terang -> warna agent -> gelap, diagonal. */
+fun accentGradient(accentId: String): List<Color> {
+    val base = accentColor(accentId)
+    return listOf(
+        base.mixed(Color.White, 0.22f),
+        base,
+        base.mixed(Color.Black, 0.25f)
+    )
+}
+
+/** Grid dot-matrix 5 kolom x 3 baris (gaya kolom "Performa &
+ *  Koneksi" di referensi): terisi dari kiri atas, persen terpakai. */
+@Composable
+fun DotMatrixGrid(
+    dark: Boolean,
+    percent: Int,
+    columns: Int = 5,
+    rows: Int = 3
+) {
+    val colors = palette(dark)
+    val total = columns * rows
+    val filled = ((percent.coerceIn(0, 100)) * total + 50) / 100
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(rows) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(columns) { col ->
+                    val index = row * columns + col
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (index < filled) colors.cobalt else colors.line
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Grafik batang kapsul 7 hari (gaya referensi): semua batang sama
+ *  tinggi, nilai tampil sebagai pil di dalam bawah batang; hari ini
+ *  biru kobalt, hari lain abu-abu terang, label hari di bawah. */
 @Composable
 fun CapsuleBarChart(
     dark: Boolean,
@@ -572,42 +627,67 @@ fun CapsuleBarChart(
     todayIndex: Int
 ) {
     val colors = palette(dark)
-    val max = (values.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.Bottom
     ) {
         values.forEachIndexed { index, (label, count) ->
+            val today = index == todayIndex
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    if (count > 0) count.toString() else "",
-                    color = colors.muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = tabularStyle
-                )
                 Box(
                     Modifier
-                        .width(22.dp)
-                        .height((12 + 72 * count / max).dp)
+                        .width(30.dp)
+                        .height(140.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (index == todayIndex) colors.amber else colors.navy
+                        .background(if (today) colors.cobalt else colors.line),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Box(
+                        Modifier
+                            .padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (today) Color.White.copy(alpha = 0.28f)
+                                else colors.card
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            count.toString(),
+                            color = if (today) Color.White else colors.muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = tabularStyle
                         )
+                    }
+                }
+                Text(
+                    label,
+                    color = if (today) colors.ink else colors.muted,
+                    fontSize = 11.sp,
+                    fontWeight = if (today) FontWeight.Bold else FontWeight.Normal
                 )
-                Text(label, color = colors.muted, fontSize = 11.sp)
             }
         }
     }
 }
 
-/** Ubin angka ringkas (gaya "Tab RAM n/N" di referensi). */
+/** Ubin angka ringkas (gaya "Tab RAM n/N" di referensi): label kecil
+ *  di atas, angka besar berwarna di bawah, ikon opsional. */
 @Composable
-fun StatTile(dark: Boolean, label: String, value: String, modifier: Modifier = Modifier) {
+fun StatTile(
+    dark: Boolean,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
     val colors = palette(dark)
     Surface(
         modifier = modifier,
@@ -618,15 +698,28 @@ fun StatTile(dark: Boolean, label: String, value: String, modifier: Modifier = M
             Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                value,
-                color = colors.ink,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                style = tabularStyle
-            )
             Text(label, color = colors.muted, fontSize = 11.sp, maxLines = 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = valueColor ?: colors.ink,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    value,
+                    color = valueColor ?: colors.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    style = tabularStyle
+                )
+            }
         }
     }
 }

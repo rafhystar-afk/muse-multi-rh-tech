@@ -22,7 +22,10 @@ data class TelemetrySnapshot(
     val ramAvailMb: Long,
     val profileDataMb: Long,
     val freeSpaceMb: Long,
-    val webViewVersion: String?
+    val webViewVersion: String?,
+    /** Ukuran berkas APK aplikasi ini (MB) — dipakai kolom "App"
+     *  di kartu Performa & Koneksi tab Monitor. */
+    val appSizeMb: Long
 )
 
 object Telemetry {
@@ -82,6 +85,9 @@ object Telemetry {
             val webViewVersion = runCatching {
                 WebViewCompat.getCurrentWebViewPackage(app)?.versionName
             }.getOrNull()
+            val appSizeMb = runCatching {
+                File(app.applicationInfo.sourceDir).length() / (1024 * 1024)
+            }.getOrDefault(0L)
             TelemetrySnapshot(
                 latencyMs = probeLatencyMs(),
                 heapUsedMb = heapUsedMb,
@@ -91,7 +97,8 @@ object Telemetry {
                 ramAvailMb = ramAvailMb,
                 profileDataMb = profileDataMb,
                 freeSpaceMb = freeSpaceMb,
-                webViewVersion = webViewVersion
+                webViewVersion = webViewVersion,
+                appSizeMb = appSizeMb
             )
         }
 
