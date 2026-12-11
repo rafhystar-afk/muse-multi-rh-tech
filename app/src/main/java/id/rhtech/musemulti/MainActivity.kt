@@ -1924,7 +1924,7 @@ private fun ParticipantsScreen(
                                     }
                                 }
                                 }
-                                )
+                                ) { Text("Putar token", fontWeight = FontWeight.Bold) }
                             }
                         }
                         if (!deviceReady) {
