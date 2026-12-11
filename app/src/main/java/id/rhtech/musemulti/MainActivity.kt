@@ -2005,13 +2005,15 @@ private fun MonitoringScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                if (telemetry?.ramUsedPercent != null) {
-                                    DotMatrixIndicator(dark, telemetry!!.ramUsedPercent)
+                                val ramPercent = telemetry?.ramUsedPercent
+                                if (ramPercent != null) {
+                                    DotMatrixIndicator(dark, ramPercent)
                                 }
-                                if (telemetry != null) {
+                                val snap = telemetry
+                                if (snap != null) {
                                     Text(
-                                        "Total ${formatMb(telemetry!!.ramTotalMb)} • " +
-                                            "Tersedia ${formatMb(telemetry!!.ramAvailMb)}",
+                                        "Total ${formatMb(snap.ramTotalMb)} • " +
+                                            "Tersedia ${formatMb(snap.ramAvailMb)}",
                                         color = colors.muted,
                                         fontSize = 12.sp
                                     )
