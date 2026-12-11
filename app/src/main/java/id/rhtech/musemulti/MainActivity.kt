@@ -74,6 +74,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -216,26 +217,17 @@ private fun AppRoot(store: LocalStore) {
                 else -> Scaffold(
                     containerColor = colors.canvas,
                     bottomBar = {
-                        // Dock mengambang sesuai mockup: bilah membulat
-                        // dengan bingkai, tab aktif beralas pil biru.
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(colors.canvas)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                color = colors.card,
-                                contentColor = colors.ink,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.5.dp,
-                                    colors.line
-                                ),
-                                shadowElevation = 4.dp
-                            ) {
-                                NavigationBar(containerColor = Color.Transparent) {
+                        // Dock standar Material3 selebar layar
+                        // (alpha.12): NavigationBar biasa, tanpa bilah
+                        // mengambang membulat.
+                        Column(Modifier.fillMaxWidth().background(colors.canvas)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(colors.line.copy(alpha = 0.35f))
+                            )
+                            NavigationBar(containerColor = colors.card) {
                                     val itemColors = NavigationBarItemDefaults.colors(
                                         selectedIconColor =
                                             if (dark) Color.White else colors.blue,
@@ -311,7 +303,6 @@ private fun AppRoot(store: LocalStore) {
                                 }
                             }
                         }
-                    }
                 ) { padding ->
                     Box(
                         Modifier
@@ -493,7 +484,16 @@ private fun AccountsScreen(
     var editing by remember { mutableStateOf<AccountRecord?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AccountRecord?>(null) }
+    var filter by remember { mutableStateOf("semua") }
     val selected = accounts.count { it.workspaceEnabled }
+    // Filter alpha.12: Aktif = pernah dibuka, Baru = belum pernah dibuka.
+    val activeCount = accounts.count { it.openCount > 0 }
+    val newCount = accounts.count { it.openCount == 0 }
+    val filtered = when (filter) {
+        "aktif" -> accounts.filter { it.openCount > 0 }
+        "baru" -> accounts.filter { it.openCount == 0 }
+        else -> accounts
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -520,7 +520,7 @@ private fun AccountsScreen(
                                     fontSize = 17.sp
                                 )
                                 Text(
-                                    "Supabase & peserta Ruang Kerja • $selected dipilih",
+                                    "Atur Supabase dan Ruang Kerja di Profil Owner",
                                     color = colors.muted,
                                     fontSize = 13.sp
                                 )
@@ -549,8 +549,8 @@ private fun AccountsScreen(
                             }
                         )
                         Text(
-                            "Hanya akun yang dipilih yang ikut Ruang Kerja. " +
-                                "Kuota diukur dari WebView akun yang sudah dibuka.",
+                            "Pilihan peserta belum menghubungkan agent; paket " +
+                                "penyiapan tetap harus diberikan ke tiap akun Muse.",
                             color = colors.muted,
                             fontSize = 12.sp
                         )
@@ -568,18 +568,118 @@ private fun AccountsScreen(
                         }
                     }
                 }
-                if (accounts.isEmpty()) {
-                    item {
-                        StickerCard(dark) {
-                            Text("Belum ada akun. Tambahkan akun pertama Anda.", color = colors.ink)
+                // Node Profil Akun + bilah filter alpha.12.
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Node Profil Akun",
+                                color = colors.ink,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "${filtered.size}/${accounts.size} profil",
+                                color = colors.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(colors.softBlue, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.card,
+                            contentColor = colors.ink,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.5.dp,
+                                colors.line
+                            )
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(
+                                    Triple("semua", "Semua", accounts.size),
+                                    Triple("aktif", "Aktif", activeCount),
+                                    Triple("baru", "Baru", newCount)
+                                ).forEach { (value, label, count) ->
+                                    val isSelected = filter == value
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                if (isSelected) colors.softBlue
+                                                else Color.Transparent
+                                            )
+                                            .clickable { filter = value }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                label,
+                                                color = if (isSelected) colors.ink
+                                                else colors.muted,
+                                                fontWeight = if (isSelected) {
+                                                    FontWeight.Black
+                                                } else {
+                                                    FontWeight.Normal
+                                                },
+                                                fontSize = 14.sp
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Box(
+                                                Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isSelected) colors.yellow
+                                                        else colors.line.copy(alpha = 0.35f)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    count.toString(),
+                                                    color = if (isSelected) Color.Black
+                                                    else colors.muted,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                items(accounts, key = { it.id }) { account ->
-                    StickerCard(dark, onClick = { onOpenAccount(account) }) {
+                if (filtered.isEmpty()) {
+                    item {
+                        StickerCard(dark) {
+                            Text(
+                                if (accounts.isEmpty()) {
+                                    "Belum ada akun. Tambahkan akun pertama Anda."
+                                } else {
+                                    "Tidak ada profil pada filter ini."
+                                },
+                                color = colors.ink
+                            )
+                        }
+                    }
+                }
+                items(filtered, key = { it.id }) { account ->
+                    val accent = accentColor(account.accentId)
+                    AccentStripeCard(dark, accent, onClick = { onOpenAccount(account) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                AvatarBadge(account.initials, accentColor(account.accentId))
+                                AvatarBadge(account.initials, accent)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -589,17 +689,43 @@ private fun AccountsScreen(
                                         fontSize = 17.sp,
                                         maxLines = 1
                                     )
-                                    Text(
-                                        account.lastOpenedText,
-                                        color = colors.muted,
-                                        fontSize = 12.sp
-                                    )
-                                    if (account.workspaceEnabled) {
+                                    // Pil status jujur: "Online" hanya bila
+                                    // WebView akun sedang hangat; bila tidak,
+                                    // tampilkan kondisi terakhir yang diketahui.
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val warm = BrowserHost.warmIds().contains(account.id)
+                                        val pillText = when {
+                                            warm -> "Online"
+                                            account.openCount > 0 -> "Pernah dibuka"
+                                            else -> "Baru"
+                                        }
+                                        val pillFill = when {
+                                            warm -> colors.softGreen
+                                            account.openCount > 0 -> colors.softBlue
+                                            else -> colors.softYellow
+                                        }
+                                        val pillInk = when {
+                                            warm -> colors.green
+                                            account.openCount > 0 -> colors.blue
+                                            else -> colors.amberText
+                                        }
                                         Text(
-                                            "Peserta • ${account.workspaceRole}",
-                                            color = colors.green,
+                                            pillText,
+                                            color = pillInk,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .background(
+                                                    pillFill,
+                                                    RoundedCornerShape(999.dp)
+                                                )
+                                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            account.workspaceRole,
+                                            color = colors.muted,
+                                            fontSize = 12.sp
                                         )
                                     }
                                 }
@@ -618,38 +744,54 @@ private fun AccountsScreen(
                                     )
                                 }
                             }
-                            // Pil status jujur: "Online" hanya bila WebView
-                            // akun sedang hangat; bila tidak, tampilkan
-                            // kondisi terakhir yang benar-benar diketahui.
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val warm = BrowserHost.warmIds().contains(account.id)
-                                val pillText = when {
-                                    warm -> "Online"
-                                    account.openCount > 0 -> "Pernah dibuka"
-                                    else -> "Baru"
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Ikut Ruang Kerja",
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        if (account.workspaceEnabled) {
+                                            "Peserta • ${account.workspaceRole}"
+                                        } else {
+                                            "Belum dipilih sebagai peserta"
+                                        },
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
                                 }
-                                val pillFill = when {
-                                    warm -> colors.softGreen
-                                    account.openCount > 0 -> colors.softBlue
-                                    else -> colors.softYellow
-                                }
-                                val pillInk = when {
-                                    warm -> colors.green
-                                    account.openCount > 0 -> colors.blue
-                                    else -> colors.amberText
-                                }
-                                Text(
-                                    pillText,
-                                    color = pillInk,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .background(pillFill, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                Switch(
+                                    checked = account.workspaceEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onAccountsChange(
+                                            accounts.map {
+                                                if (it.id == account.id) {
+                                                    it.copy(workspaceEnabled = enabled)
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                        )
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedTrackColor = accent,
+                                        checkedThumbColor = Color.White
+                                    )
                                 )
-                                Spacer(Modifier.width(8.dp))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    account.workspaceRole,
+                                    "${account.openCount}x dibuka • ${account.lastOpenedText}",
+                                    color = colors.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "muse.ai • Buka akun utk auto-sync",
                                     color = colors.muted,
                                     fontSize = 12.sp
                                 )
@@ -698,44 +840,39 @@ private fun AccountsScreen(
                             }
                             Row(
                                 Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Text(
-                                    "Ikut Ruang Kerja",
-                                    color = colors.ink,
-                                    modifier = Modifier.weight(1f),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Switch(
-                                    checked = account.workspaceEnabled,
-                                    onCheckedChange = { enabled ->
-                                        onAccountsChange(
-                                            accounts.map {
-                                                if (it.id == account.id) {
-                                                    it.copy(workspaceEnabled = enabled)
-                                                } else {
-                                                    it
-                                                }
-                                            }
-                                        )
-                                    }
-                                )
+                                OutlinedButton(onClick = { onOpenAccount(account) }) {
+                                    Icon(
+                                        Icons.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Buka", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        ExtendedFloatingActionButton(
+        Button(
             onClick = { creating = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(18.dp),
-            containerColor = colors.blue,
-            contentColor = Color.White,
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("+ Akun", fontWeight = FontWeight.Bold) }
-        )
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.yellow,
+                contentColor = Color.Black
+            )
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text("+ Tambah", fontWeight = FontWeight.Bold)
+        }
     }
 
     if (creating) {
@@ -927,6 +1064,10 @@ private fun OwnerScreen(
                 LocalStore.driveFolderId(draft.driveFolderUrl) == null ->
                 "Tautan Folder Drive tidak dikenali. Tempel tautan folder Drive, " +
                     "contoh: https://drive.google.com/drive/folders/<id folder>."
+            draft.legacyCompatibilityMode && draft.backendUrl.isBlank() ->
+                "URL backend relay PHP lama wajib diisi saat mode kompatibel aktif."
+            draft.legacyCompatibilityMode && !draft.backendUrl.startsWith("https://") ->
+                "URL backend relay PHP lama harus diawali https://."
             else -> null
         }
     }
@@ -970,32 +1111,30 @@ private fun OwnerScreen(
 
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        AppHeader(
+            dark,
+            "MULTI MUSE.AI",
+            "Profil Owner • ${config.owner.callName}",
+            onToggleTheme
+        )
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Kembali",
-                    tint = colors.ink
+                    tint = colors.blue
                 )
             }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Profil Owner",
-                    color = colors.ink,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
-                )
-                Text("Pengaturan pengguna & backend", color = colors.muted, fontSize = 12.sp)
-            }
-            RoundIconButton(dark, "Ganti tema", onToggleTheme) {
-                Icon(
-                    if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = "Ganti tema"
-                )
-            }
+            Text(
+                "Kembali",
+                color = colors.blue,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.clickable { onBack() }
+            )
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -1089,6 +1228,64 @@ private fun OwnerScreen(
             }
             item {
                 StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Mode kompatibel data lama",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    "Baca tabel bridge lama, tulis lewat relay lama.",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = draft.legacyCompatibilityMode,
+                                onCheckedChange = {
+                                    draft = draft.copy(legacyCompatibilityMode = it)
+                                }
+                            )
+                        }
+                        Text(
+                            "Nyalakan hanya bila backend memakai tabel bridge_* " +
+                                "dan relay PHP lama. Pengguna backend baru " +
+                                "membiarkannya mati.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                        if (draft.legacyCompatibilityMode) {
+                            TextFieldBox(
+                                dark,
+                                draft.backendUrl,
+                                { draft = draft.copy(backendUrl = it) },
+                                "URL backend relay PHP lama",
+                                keyboardType = KeyboardType.Uri,
+                                supporting = "Contoh: https://domain-anda/api"
+                            )
+                            Text(
+                                "Mode lama memakai relay PHP yang sudah Anda deploy. " +
+                                    "URL ini tidak diperoleh dari Supabase.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            Text(
+                                "Backend baru memakai SQL-only di Supabase. " +
+                                    "Tidak ada Edge Function, VPS, relay PHP, atau " +
+                                    "URL backend yang perlu diisi.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                StickerCard(dark) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle(
                             dark,
@@ -1130,6 +1327,71 @@ private fun OwnerScreen(
                             color = colors.muted,
                             fontSize = 12.sp
                         )
+                    }
+                }
+            }
+            item {
+                StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Paket agent",
+                            "Salin paket tiap agent, tempel sekali ke chat agent."
+                        )
+                        if (participants.isEmpty()) {
+                            Text(
+                                "Belum ada peserta terpilih.",
+                                color = colors.muted,
+                                fontSize = 13.sp
+                            )
+                        } else {
+                            val ids = memberIds()
+                            participants.forEach { account ->
+                                val packet = packets[ids[account.id]]
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AvatarBadge(
+                                        account.initials,
+                                        accentColor(account.accentId),
+                                        40
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            account.label,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp
+                                        )
+                                        Text(
+                                            account.workspaceRole,
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    if (packet != null) {
+                                        Button(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(packet))
+                                                notice = "Paket ${account.label} tersalin."
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = colors.blue,
+                                                contentColor = Color.White
+                                            )
+                                        ) {
+                                            Text("Salin paket", fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        Text(
+                                            "Belum ada paket",
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1402,7 +1664,7 @@ private fun ParticipantsScreen(
 
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        AppHeader(dark, "Peserta Ruang Kerja", "Paket agent otomatis", onToggleTheme)
+        AppHeader(dark, "MULTI MUSE.AI", "Peserta Ruang Kerja • Paket agent otomatis", onToggleTheme)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1415,12 +1677,27 @@ private fun ParticipantsScreen(
                 )
             }
             Text(
-                "Kembali",
+                "Kembali ke Profil Owner",
                 color = colors.blue,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 modifier = Modifier.clickable { onBack() }
             )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Peserta Ruang Kerja",
+                color = colors.ink,
+                fontWeight = FontWeight.Black,
+                fontSize = 20.sp,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(onClick = { refreshTick++ }) {
+                Text("Muat ulang status", fontWeight = FontWeight.Bold)
+            }
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -1451,19 +1728,23 @@ private fun ParticipantsScreen(
                 val packet = packets[memberId]
                 val lastActive = lastActiveByMember[memberId].orEmpty()
                 val status = when {
-                    !account.workspaceEnabled -> "Tidak ikut Ruang Kerja" to colors.muted
-                    packet == null -> "Belum ada paket." to colors.muted
-                    lastActive.isBlank() ->
-                        "Paket siap — salin & tempel sekali ke chat " +
-                            account.label to colors.blue
-                    WorkspaceApi.isRecentlyActive(lastActive) ->
-                        "Terhubung • aktif " +
-                            WorkspaceApi.lastActiveText(lastActive) to colors.green
-                    else ->
-                        "Paket sudah ditempel • terakhir aktif " +
-                            WorkspaceApi.lastActiveText(lastActive) to colors.green
+                    !account.workspaceEnabled -> "Belum ikut" to colors.muted
+                    packet == null -> "Belum ada paket" to colors.muted
+                    lastActive.isBlank() -> "Paket siap" to colors.blue
+                    WorkspaceApi.isRecentlyActive(lastActive) -> "Terhubung" to colors.green
+                    else -> "Paket sudah ditempel" to colors.green
                 }
-                StickerCard(dark) {
+                val statusDetail = when {
+                    !account.workspaceEnabled -> ""
+                    packet == null -> ""
+                    lastActive.isBlank() ->
+                        "Salin & tempel sekali ke chat ${account.label}."
+                    WorkspaceApi.isRecentlyActive(lastActive) ->
+                        "Aktif " + WorkspaceApi.lastActiveText(lastActive)
+                    else ->
+                        "Terakhir aktif " + WorkspaceApi.lastActiveText(lastActive)
+                }
+                AccentStripeCard(dark, accentColor(account.accentId)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AvatarBadge(account.initials, accentColor(account.accentId), 48)
@@ -1482,15 +1763,38 @@ private fun ParticipantsScreen(
                                     fontSize = 12.sp
                                 )
                                 Text(
+                                    "Ikut Ruang Kerja",
+                                    color = colors.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
                                     status.first,
                                     color = status.second,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .background(
+                                            status.second.copy(alpha = 0.16f),
+                                            RoundedCornerShape(999.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
+                                if (statusDetail.isNotBlank()) {
+                                    Text(
+                                        statusDetail,
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                             Switch(
                                 checked = account.workspaceEnabled,
                                 enabled = !busy,
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = accentColor(account.accentId),
+                                    checkedThumbColor = Color.White
+                                ),
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
                                         val token = store.deviceToken()
@@ -1557,21 +1861,30 @@ private fun ParticipantsScreen(
                             )
                         }
                         if (packet != null) {
-                            SecondaryAction(dark, "Salin paket ${account.label}") {
-                                clipboard.setText(AnnotatedString(packet))
-                                notice = "Paket ${account.label} tersalin."
-                            }
-                            SecondaryAction(
-                                dark,
-                                "Putar token ${account.label}",
-                                enabled = !busy && deviceReady
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val token = store.deviceToken()
-                                if (token == null) {
-                                    error = "Selesaikan penyiapan di Profil " +
-                                        "Owner terlebih dahulu."
-                                    return@SecondaryAction
-                                }
+                                Button(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(packet))
+                                        notice = "Paket ${account.label} tersalin."
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.blue,
+                                        contentColor = Color.White
+                                    )
+                                ) { Text("Salin paket", fontWeight = FontWeight.Bold) }
+                                TextButton(
+                                    enabled = !busy && deviceReady,
+                                    onClick = {
+                                        val token = store.deviceToken()
+                                        if (token == null) {
+                                            error = "Selesaikan penyiapan di Profil " +
+                                                "Owner terlebih dahulu."
+                                            return@TextButton
+                                        }
                                 busy = true
                                 error = null
                                 scope.launch {
@@ -1610,6 +1923,7 @@ private fun ParticipantsScreen(
                                         busy = false
                                     }
                                 }
+                                )
                             }
                         }
                         if (!deviceReady) {
@@ -1622,9 +1936,6 @@ private fun ParticipantsScreen(
                         }
                     }
                 }
-            }
-            item {
-                SecondaryAction(dark, "Muat ulang status") { refreshTick++ }
             }
             item {
                 StickerCard(dark, fill = colors.softYellow) {
@@ -1757,7 +2068,7 @@ private fun SetupNeeded(
 ) {
     val colors = palette(dark)
     Column(Modifier.fillMaxSize()) {
-        AppHeader(dark, title, "", onToggleTheme)
+        AppHeader(dark, "MULTI MUSE.AI", title, onToggleTheme)
         Box(
             Modifier.fillMaxSize().padding(16.dp),
             contentAlignment = Alignment.Center
@@ -1805,6 +2116,8 @@ private fun WorkspaceScreen(
     val driveFolderId = remember(config.driveFolderUrl) {
         LocalStore.driveFolderId(config.driveFolderUrl)
     }
+    // Kartu berkas Drive tidak didukung skema bridge lama.
+    val driveEnabled = driveFolderId != null && !config.legacyCompatibilityMode
     var showFileDialog by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
     var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
@@ -1891,9 +2204,10 @@ private fun WorkspaceScreen(
     Column(Modifier.fillMaxSize()) {
         AppHeader(
             dark,
-            "Ruang Kerja",
+            "MULTI MUSE.AI",
             snapshot?.members?.takeIf { it.isNotEmpty() }
-                ?.let { "${it.size} agent · terhubung" } ?: "Obrolan tim",
+                ?.let { "Ruang Kerja • ${it.size} agent · terhubung" }
+                ?: "Ruang Kerja • Obrolan tim",
             onToggleTheme,
             onRefresh = { scope.launch { refresh() } }
         )
@@ -1944,6 +2258,20 @@ private fun WorkspaceScreen(
                 contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (config.legacyCompatibilityMode) {
+                    item {
+                        StickerCard(dark, fill = colors.softYellow) {
+                            Text(
+                                "Mode kompatibel aktif: membaca tabel bridge lama. " +
+                                    "Persetujuan, Pilihan, dan kartu berkas Drive " +
+                                    "tidak tersedia di mode lama.",
+                                color = colors.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
                 if (visible.isEmpty()) {
                     item {
                         StickerCard(dark) {
@@ -2187,14 +2515,14 @@ private fun WorkspaceScreen(
             verticalAlignment = Alignment.Bottom
         ) {
             IconButton(
-                onClick = { if (driveFolderId != null) showFileDialog = true },
-                enabled = driveFolderId != null,
+                onClick = { if (driveEnabled) showFileDialog = true },
+                enabled = driveEnabled,
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     Icons.Filled.AttachFile,
                     contentDescription = "Lampirkan berkas Drive",
-                    tint = if (driveFolderId != null) colors.ink else colors.muted
+                    tint = if (driveEnabled) colors.ink else colors.muted
                 )
             }
             Spacer(Modifier.width(4.dp))
@@ -2791,8 +3119,8 @@ private fun TasksScreen(
         Column(Modifier.fillMaxSize()) {
             AppHeader(
                 dark,
-                "Tugas",
-                "Progres tersinkron dengan agent",
+                "MULTI MUSE.AI",
+                "Tugas • Progres tersinkron dengan agent",
                 onToggleTheme,
                 onRefresh = { scope.launch { refresh() } }
             )
@@ -3161,8 +3489,8 @@ private fun MonitorScreen(
     Column(Modifier.fillMaxSize()) {
         AppHeader(
             dark,
-            "Monitor",
-            "Kuota & aktivitas semua akun",
+            "MULTI MUSE.AI",
+            "Monitor • Kuota & aktivitas semua akun",
             onToggleTheme,
             onRefresh = { scope.launch { refresh() } }
         )
@@ -3422,7 +3750,7 @@ private fun SessionsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        AppHeader(dark, "Sesi & Memori", "Kelola tab & cookie login", onToggleTheme)
+        AppHeader(dark, "MULTI MUSE.AI", "Sesi & Memori • Kelola tab & cookie login", onToggleTheme)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),

@@ -58,7 +58,12 @@ data class WorkspaceRecord(
     val workspaceEnabled: Boolean = true,
     val supabaseUrl: String = "",
     val publishableKey: String = "",
-    val driveFolderUrl: String = ""
+    val driveFolderUrl: String = "",
+    /** Mode kompatibel data lama (alpha.12): baca tabel bridge_* lewat
+     *  REST Supabase dan tulis lewat relay PHP lama (backendUrl).
+     *  Mati secara bawaan; pengguna backend baru membiarkannya mati. */
+    val legacyCompatibilityMode: Boolean = false,
+    val backendUrl: String = ""
 ) {
     val ready: Boolean
         get() = workspaceEnabled && supabaseUrl.isNotBlank() && publishableKey.isNotBlank()
@@ -218,7 +223,9 @@ class LocalStore(context: Context) {
                 workspaceEnabled = root.optBoolean("workspaceEnabled", true),
                 supabaseUrl = normalizeSupabaseUrl(root.optString("supabaseUrl", "")),
                 publishableKey = root.optString("supabasePublishableKey", "").trim(),
-                driveFolderUrl = root.optString("driveFolderUrl", "").trim()
+                driveFolderUrl = root.optString("driveFolderUrl", "").trim(),
+                legacyCompatibilityMode = root.optBoolean("legacyCompatibilityMode", false),
+                backendUrl = root.optString("backendUrl", "").trim()
             )
         }.getOrDefault(WorkspaceRecord())
     }
@@ -234,7 +241,8 @@ class LocalStore(context: Context) {
             workspaceName = record.workspaceName.trim().ifBlank { "Ruang Kerja" },
             supabaseUrl = normalizeSupabaseUrl(record.supabaseUrl),
             publishableKey = record.publishableKey.trim(),
-            driveFolderUrl = record.driveFolderUrl.trim()
+            driveFolderUrl = record.driveFolderUrl.trim(),
+            backendUrl = record.backendUrl.trim()
         )
         val root = Vault.read(app, CONFIG_KEY)
             ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
@@ -250,6 +258,8 @@ class LocalStore(context: Context) {
         root.put("supabaseUrl", clean.supabaseUrl)
         root.put("supabasePublishableKey", clean.publishableKey)
         root.put("driveFolderUrl", clean.driveFolderUrl)
+        root.put("legacyCompatibilityMode", clean.legacyCompatibilityMode)
+        root.put("backendUrl", clean.backendUrl)
         Vault.write(app, CONFIG_KEY, root.toString())
     }
 

@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,9 +127,9 @@ fun RhTheme(dark: Boolean, content: @Composable () -> Unit) {
     )
 }
 
-/** Header minimal sesuai mockup: logo 42dp, judul besar = nama halaman,
- *  subtitle kecil di bawahnya, tombol refresh & tema 38dp, tanpa baris
- *  LIVE. Hanya halaman Akun yang berjudul "MULTI MUSE.AI". */
+/** Header alpha.12/alpha.21: judul selalu "MULTI MUSE.AI" di SEMUA halaman,
+ *  subtitle "by RH TECH • N akun" di Akun dan nama halaman di halaman lain.
+ *  Logo 42dp, judul 19sp, tombol refresh & tema 38dp, tanpa baris LIVE. */
 @Composable
 fun AppHeader(
     dark: Boolean,
@@ -232,9 +234,30 @@ fun StickerCard(
     }
 }
 
-/** Banner bagian di dalam Ruang Kerja (Persetujuan / Pilihan): memakai bahasa
- *  Sticker Pop yang sama dengan kartu — isi lembut, teks tinta, bingkai 1.5dp
- *  dan bayangan stiker 18dp — bukan permukaan warna penuh. */
+/** Kartu StickerCard dengan strip tepi kiri 4dp warna agent (alpha.12):
+ *  dipakai kartu akun di halaman Akun dan kartu agent di halaman Peserta. */
+@Composable
+fun AccentStripeCard(
+    dark: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Row(modifier.height(IntrinsicSize.Max)) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
+                .background(accent)
+        )
+        StickerCard(dark, modifier = Modifier.weight(1f), onClick = onClick) {
+            content()
+        }
+    }
+}
+
 @Composable
 fun SectionBanner(
     dark: Boolean,

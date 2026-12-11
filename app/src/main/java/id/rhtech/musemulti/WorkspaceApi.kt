@@ -168,6 +168,55 @@ object WorkspaceApi {
         deviceToken: String,
         afterId: Long = 0L
     ): SnapshotRecord {
+        // Mode kompatibel (alpha.12): baca tabel bridge_* lewat REST
+        // Supabase (anon key), tanpa RPC dan tanpa token perangkat.
+        if (config.legacyCompatibilityMode) {
+            val membersJson = JSONArray(
+                restGet(
+                    config,
+                    "/rest/v1/bridge_members?select=id,name,role,color&order=id.asc"
+                )
+            )
+            val messagesPath = if (afterId > 0) {
+                "/rest/v1/bridge_messages?select=id,member,text,created_at" +
+                    "&order=id.asc&id=gt.$afterId&limit=200"
+            } else {
+                "/rest/v1/bridge_messages?select=id,member,text,created_at" +
+                    "&order=id.desc&limit=200"
+            }
+            val messagesJson = JSONArray(restGet(config, messagesPath))
+            val retractsJson = JSONArray(
+                restGet(config, "/rest/v1/bridge_retracts?select=message_id")
+            )
+            val legacyMessages = List(messagesJson.length()) { index ->
+                val item = messagesJson.getJSONObject(index)
+                MessageRecord(
+                    id = item.optLong("id"),
+                    memberId = item.optString("member"),
+                    body = item.optString("text"),
+                    createdAt = item.optString("created_at")
+                )
+            }
+            return SnapshotRecord(
+                members = List(membersJson.length()) { index ->
+                    val item = membersJson.getJSONObject(index)
+                    val memberId = item.optString("id")
+                    MemberRecord(
+                        id = memberId,
+                        displayName = item.optString("name", memberId),
+                        role = item.optString("role", "Agent"),
+                        colorHex = item.optString("color", "#64748B"),
+                        isOwner = memberId == config.owner.memberId
+                    )
+                },
+                messages = if (afterId > 0) legacyMessages else legacyMessages.reversed(),
+                retractedIds = buildSet {
+                    for (i in 0 until retractsJson.length()) {
+                        add(retractsJson.getJSONObject(i).optLong("message_id"))
+                    }
+                }
+            )
+        }
         val result = rpcObject(
             config,
             "mm_snapshot",
@@ -211,6 +260,15 @@ object WorkspaceApi {
     }
 
     suspend fun send(config: WorkspaceRecord, deviceToken: String, text: String) {
+        // Mode kompatibel (alpha.12): tulis lewat relay PHP lama.
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "send.php",
+                JSONObject().put("text", text).put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_send_message",
@@ -229,6 +287,14 @@ object WorkspaceApi {
         fileUrl: String,
         fileMime: String
     ) {
+        // Tabel bridge lama tidak punya kolom berkas: kartu file Drive
+        // hanya didukung backend SQL-only.
+        if (config.legacyCompatibilityMode) {
+            throw WorkspaceException(
+                "Mode kompatibel tidak mendukung kartu berkas Drive: " +
+                    "tabel bridge lama tidak punya kolom berkas."
+            )
+        }
         val body = JSONObject()
             .put("p_device_token", deviceToken)
             .put("p_text", text)
@@ -278,6 +344,16 @@ object WorkspaceApi {
     }
 
     suspend fun retract(config: WorkspaceRecord, deviceToken: String, messageId: Long) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "retract.php",
+                JSONObject()
+                    .put("message_id", messageId)
+                    .put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_retract_message",
@@ -288,6 +364,26 @@ object WorkspaceApi {
     }
 
     suspend fun tasks(config: WorkspaceRecord, deviceToken: String): List<TaskRecord> {
+        if (config.legacyCompatibilityMode) {
+            val array = JSONArray(
+                restGet(
+                    config,
+                    "/rest/v1/bridge_tasks?select=id,title,detail,owner,status," +
+                        "created_by,created_at,updated_at&order=id.asc"
+                )
+            )
+            return List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                TaskRecord(
+                    id = item.optLong("id"),
+                    title = item.optString("title"),
+                    detail = item.optString("detail"),
+                    ownerMemberId = item.optString("owner"),
+                    status = item.optString("status", "antre"),
+                    createdByMemberId = item.optString("created_by")
+                )
+            }
+        }
         val array = rpcArray(
             config,
             "mm_tasks",
@@ -313,6 +409,15 @@ object WorkspaceApi {
         detail: String,
         ownerMemberId: String
     ) {
+        if (config.legacyCompatibilityMode) {
+            val body = JSONObject()
+                .put("title", title)
+                .put("owner", ownerMemberId)
+                .put("device_token", deviceToken)
+            if (detail.isNotBlank()) body.put("detail", detail)
+            relayPost(config, "task-create.php", body)
+            return
+        }
         rpcObject(
             config,
             "mm_create_task",
@@ -330,6 +435,17 @@ object WorkspaceApi {
         taskId: Long,
         status: String
     ) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "task-update.php",
+                JSONObject()
+                    .put("id", taskId)
+                    .put("status", status)
+                    .put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_update_task_status",
@@ -341,6 +457,14 @@ object WorkspaceApi {
     }
 
     suspend fun deleteTask(config: WorkspaceRecord, deviceToken: String, taskId: Long) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "task-delete.php",
+                JSONObject().put("id", taskId).put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_delete_task",
@@ -353,6 +477,27 @@ object WorkspaceApi {
         deviceToken: String,
         taskId: Long
     ): List<StepRecord> {
+        if (config.legacyCompatibilityMode) {
+            val array = JSONArray(
+                restGet(
+                    config,
+                    "/rest/v1/bridge_task_steps?select=id,task_id,title,position," +
+                        "done,done_by,created_at,updated_at" +
+                        "&task_id=eq.$taskId&order=position.asc"
+                )
+            )
+            return List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                StepRecord(
+                    stepId = item.optLong("id"),
+                    label = item.optString("title"),
+                    isDone = item.optBoolean("done", false),
+                    sortOrder = item.optInt("position", index),
+                    completedBy = item.optString("done_by"),
+                    parentTaskId = item.optLong("task_id", taskId)
+                )
+            }.sortedBy { it.sortOrder }
+        }
         val array = rpcArray(
             config,
             "mm_steps",
@@ -377,6 +522,17 @@ object WorkspaceApi {
         taskId: Long,
         title: String
     ) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "step-create.php",
+                JSONObject()
+                    .put("task_id", taskId)
+                    .put("title", title)
+                    .put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_create_step",
@@ -393,6 +549,17 @@ object WorkspaceApi {
         stepId: Long,
         done: Boolean
     ) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "step-toggle.php",
+                JSONObject()
+                    .put("id", stepId)
+                    .put("done", done)
+                    .put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_toggle_step",
@@ -404,6 +571,14 @@ object WorkspaceApi {
     }
 
     suspend fun deleteStep(config: WorkspaceRecord, deviceToken: String, stepId: Long) {
+        if (config.legacyCompatibilityMode) {
+            relayPost(
+                config,
+                "step-delete.php",
+                JSONObject().put("id", stepId).put("device_token", deviceToken)
+            )
+            return
+        }
         rpcObject(
             config,
             "mm_delete_step",
@@ -415,6 +590,8 @@ object WorkspaceApi {
         config: WorkspaceRecord,
         deviceToken: String
     ): List<ApprovalRecord> {
+        // Skema bridge lama tidak punya tabel approvals.
+        if (config.legacyCompatibilityMode) return emptyList()
         val array = rpcArray(
             config,
             "mm_approvals",
@@ -430,6 +607,12 @@ object WorkspaceApi {
         decision: String,
         note: String
     ) {
+        if (config.legacyCompatibilityMode) {
+            throw WorkspaceException(
+                "Persetujuan tidak tersedia dalam mode kompatibel: " +
+                    "tabel bridge lama tidak punya data persetujuan."
+            )
+        }
         rpcObject(
             config,
             "mm_decide_approval",
@@ -463,6 +646,8 @@ object WorkspaceApi {
         config: WorkspaceRecord,
         deviceToken: String
     ): List<ChoiceSetRecord> {
+        // Skema bridge lama tidak punya tabel choice_sets.
+        if (config.legacyCompatibilityMode) return emptyList()
         val array = rpcArray(
             config,
             "mm_choice_sets",
@@ -503,6 +688,12 @@ object WorkspaceApi {
         setId: Long,
         optionId: Long
     ) {
+        if (config.legacyCompatibilityMode) {
+            throw WorkspaceException(
+                "Pilihan tidak tersedia dalam mode kompatibel: " +
+                    "tabel bridge lama tidak punya data pilihan."
+            )
+        }
         rpcObject(
             config,
             "mm_decide_choice",
@@ -600,6 +791,89 @@ object WorkspaceApi {
             runCatching { format.parse(value) }.getOrNull()?.let { return it }
         }
         return null
+    }
+
+    /** GET REST Supabase (mode kompatibel): baca tabel bridge_* dengan
+     *  anon key. Kolom diminta eksplisit, seperti alpha.12. */
+    private suspend fun restGet(config: WorkspaceRecord, path: String): String =
+        withContext(Dispatchers.IO) {
+            if (!config.ready) throw WorkspaceException("Konfigurasi Supabase belum lengkap")
+            val endpoint = config.supabaseUrl.trimEnd('/') + path
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("apikey", config.publishableKey)
+                setRequestProperty("Authorization", "Bearer " + config.publishableKey)
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = connection.responseCode
+                val stream =
+                    if (code in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.let {
+                    BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader ->
+                        reader.readText()
+                    }
+                }.orEmpty()
+                if (code !in 200..299) {
+                    val detail = runCatching {
+                        JSONObject(text).optString("message")
+                    }.getOrDefault("")
+                    throw WorkspaceException(
+                        detail.ifBlank { "Supabase menolak permintaan (HTTP $code)" }
+                    )
+                }
+                text.ifBlank { "[]" }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    /** POST JSON ke relay PHP lama (mode kompatibel). Relay menjawab
+     *  {"ok": true, ...}; jawaban lain dilempar sebagai WorkspaceException
+     *  dengan pesan error relay bila ada. */
+    private suspend fun relayPost(
+        config: WorkspaceRecord,
+        endpointName: String,
+        body: JSONObject
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val base = config.backendUrl.trimEnd('/')
+        if (base.isBlank()) {
+            throw WorkspaceException(
+                "URL backend relay PHP lama belum diisi di Profil Owner."
+            )
+        }
+        val endpoint = "$base/$endpointName"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader ->
+                    reader.readText()
+                }
+            }.orEmpty()
+            val obj = runCatching { JSONObject(text) }.getOrNull()
+            if (code !in 200..299 || obj == null || !obj.optBoolean("ok")) {
+                val detail = obj?.optString("error")?.takeIf { it.isNotBlank() }
+                    ?: obj?.optString("message")?.takeIf { it.isNotBlank() }
+                throw WorkspaceException(
+                    detail ?: "Relay lama menolak permintaan (HTTP $code)"
+                )
+            }
+            obj
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private suspend fun rpcObject(
