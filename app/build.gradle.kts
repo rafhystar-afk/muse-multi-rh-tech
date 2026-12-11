@@ -21,8 +21,8 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30007
-        versionName = "3.0.0-alpha.7"
+        versionCode = 30008
+        versionName = "3.0.0-alpha.8"
     }
 
     signingConfigs {
@@ -92,4 +92,5 @@ dependencies {
     implementation("androidx.compose.animation:animation-core")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    testImplementation("junit:junit:4.13.2")
 }

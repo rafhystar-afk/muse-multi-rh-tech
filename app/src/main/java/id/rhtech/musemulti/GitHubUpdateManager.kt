@@ -98,8 +98,13 @@ object GitHubUpdateManager {
                     return@withContext UpdateCheckResult.UpToDate(currentVersion)
                 }
 
-                val latestNumeric = extractNumericVersion(tag)
-                if (!isNewerVersion(latestNumeric, currentVersion)) {
+                // Bandingkan versi LENGKAP termasuk akhiran alpha — jangan
+                // pakai extractNumericVersion di sini: "v3.0.0-alpha.7"
+                // akan jadi "3.0.0" dan isNewerVersion menganggapnya
+                // stabil yang lebih baru dari alpha.7 (false update:
+                // rilis terbaru = versi yang sedang terpasang).
+                val latestFull = normalizeTagVersion(tag)
+                if (!isNewerVersion(latestFull, currentVersion)) {
                     return@withContext UpdateCheckResult.UpToDate(currentVersion)
                 }
 
@@ -123,13 +128,16 @@ object GitHubUpdateManager {
                 }
 
                 val title = json.optString("name", "").trim().ifEmpty { "Muse Multi RH Tech $tag" }
-                val notes = json.optString("body", "").trim()
+                // body JSON null -> optString menghasilkan string literal
+                // "null"; normalisasi agar dialog tidak menampilkan "null".
+                val rawNotes = if (json.isNull("body")) null else json.optString("body", "")
+                val notes = normalizeReleaseNotes(rawNotes)
                 val htmlUrl = json.optString("html_url", "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest")
 
                 UpdateCheckResult.Available(
                     AppUpdateInfo(
                         latestTag = tag,
-                        latestVersion = latestNumeric,
+                        latestVersion = latestFull,
                         releaseTitle = title,
                         releaseNotes = notes,
                         apkUrl = apkUrl,
@@ -242,6 +250,23 @@ object GitHubUpdateManager {
         }.onFailure {
             Toast.makeText(context, "Tidak dapat membuka installer Android", Toast.LENGTH_SHORT).show()
         }.isSuccess
+    }
+
+    /** Tag rilis -> versi lengkap: buang spasi + awalan "v" saja.
+     * Akhiran "-alpha.N" DIPERTAHANKAN — tanpanya, "v3.0.0-alpha.7"
+     * menjadi "3.0.0" dan isNewerVersion menganggapnya rilis stabil
+     * yang lebih baru dari alpha.7 (false update). */
+    internal fun normalizeTagVersion(tag: String): String {
+        return tag.trim().trimStart('v', 'V').trim()
+    }
+
+    /** Catatan rilis -> teks tampil: JSON null / kosong / string "null"
+     * menjadi string kosong, sehingga dialog menyembunyikan kotak
+     * catatan (bukan menampilkan "null"). */
+    internal fun normalizeReleaseNotes(raw: String?): String {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty() || text.equals("null", ignoreCase = true)) return ""
+        return text
     }
 
     private fun extractNumericVersion(raw: String): String {

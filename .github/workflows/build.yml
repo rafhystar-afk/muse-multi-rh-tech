@@ -33,6 +33,8 @@ jobs:
             echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
             echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
           fi
+      - name: Run unit tests (regresi pemeriksa update)
+        run: ./gradlew testDebugUnitTest --stacktrace
       - name: Build debug APK
         env:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
@@ -41,7 +43,7 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: muse-multi-rh-tech-v3.0.0-alpha.7-debug
+          name: muse-multi-rh-tech-v3.0.0-alpha.8-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
           if-no-files-found: error

@@ -4,19 +4,24 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.7 — replika setia peraja/muse-multi v1.3.3.** Tampilan dan
-> fungsi setiap halaman sama persis dengan peraja (navigasi Beranda, Monitor,
-> tombol "+" Tambah Akun, Sesi, Pengaturan sebagai tab; header maskot trio;
-> popup token/kuota; pemilih avatar/ikon + tema gradien kartu). Halaman tim
+> **v3.0.0-alpha.8 — perbaikan pemeriksa update (false update).** Selain
+> perbaikan di bawah, tampilan dan fungsi setiap halaman tetap identik
+> dengan v3.0.0-alpha.7 (replika setia peraja/muse-multi v1.3.3). Halaman tim
 > (Ruang Kerja, Tugas, Profil Owner, Peserta) TIDAK ada di UI build ini —
 > kodenya tetap ada di repo dalam keadaan dorman
 > (`TeamScreens.kt`, `TeamStore.kt`, `WorkspaceApi.kt`, `Design.kt`,
 > `app/src/main/assets/supabase_setup.sql`) dan akan dibangun kembali SATU
 > PERSATU sesudah alpha.7 (rencana urutan: Ruang Kerja dulu, lalu Tugas).
 > Sampai halaman tim kembali, pakai v3.0.0-alpha.6 di ponsel.
+>
+> **Yang diperbaiki di alpha.8:** pemeriksa update tidak lagi menawarkan
+> update hantu — rilis terbaru yang SAMA dengan versi terpasang tidak
+> dianggap lebih baru (perbandingan kini memakai versi lengkap termasuk
+> akhiran alpha, mis. `3.0.0-alpha.7`); catatan rilis yang kosong/null tidak
+> lagi tampil sebagai teks `"null"` di dialog update.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.7 (versionCode 30007)
+- **Versi saat ini:** v3.0.0-alpha.8 (versionCode 30008)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim (dorman di alpha.7):** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
@@ -50,7 +55,9 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
   Unduhan (maks. 200 MB, hanya origin muse.ai); unduhan biasa lewat
   DownloadManager seperti peraja.
 - **Auto-update** — memeriksa GitHub Releases repo ini (termasuk prerelease
-  alpha), unduh & pasang dari dalam aplikasi.
+  alpha), unduh & pasang dari dalam aplikasi. Perbandingan versi memakai
+  versi lengkap termasuk akhiran alpha; catatan rilis kosong/null tidak
+  ditampilkan sebagai `"null"`.
 
 ## Penyiapan Ruang Kerja (berlaku lagi saat halaman tim kembali)
 

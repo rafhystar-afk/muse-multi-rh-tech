@@ -1,0 +1,83 @@
+package id.rhtech.musemulti
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Regresi bug false update (11 Des 2026, alpha.7):
+ * rilis terbaru v3.0.0-alpha.7 — persis versi yang terpasang — ditawarkan
+ * sebagai update hantu "v3.0.0-alpha.7 -> v3.0.0", karena
+ * extractNumericVersion membuang akhiran "-alpha.7" sehingga tag
+ * "v3.0.0-alpha.7" dibandingkan sebagai stabil "3.0.0".
+ * Perbaikan: bandingkan versi LENGKAP (normalizeTagVersion) + normalisasi
+ * catatan rilis (normalizeReleaseNotes). isNewerVersion tidak diubah.
+ */
+class GitHubUpdateManagerTest {
+
+    /** Jalur keputusan persis seperti checkForUpdate: normalisasi tag
+     * lalu bandingkan dengan versi terpasang. */
+    private fun isUpdateAvailable(latestTag: String, installedVersion: String): Boolean {
+        return GitHubUpdateManager.isNewerVersion(
+            GitHubUpdateManager.normalizeTagVersion(latestTag),
+            installedVersion
+        )
+    }
+
+    // (a) Terpasang alpha.7, rilis terbaru v3.0.0-alpha.7 -> UpToDate.
+    @Test
+    fun sameAlphaVersionIsNotAnUpdate() {
+        assertFalse(isUpdateAvailable("v3.0.0-alpha.7", "3.0.0-alpha.7"))
+        assertFalse(isUpdateAvailable("3.0.0-alpha.7", "3.0.0-alpha.7"))
+    }
+
+    // (b) Terpasang alpha.7, rilis terbaru v3.0.0-alpha.8 -> Available.
+    @Test
+    fun nextAlphaVersionIsAnUpdate() {
+        assertTrue(isUpdateAvailable("v3.0.0-alpha.8", "3.0.0-alpha.7"))
+        assertFalse(isUpdateAvailable("v3.0.0-alpha.7", "3.0.0-alpha.8"))
+    }
+
+    // (c) Terpasang alpha.7, rilis stabil 3.0.0 -> Available.
+    @Test
+    fun stableReleaseIsNewerThanAlpha() {
+        assertTrue(isUpdateAvailable("v3.0.0", "3.0.0-alpha.7"))
+        assertTrue(isUpdateAvailable("3.0.0", "3.0.0-alpha.7"))
+    }
+
+    // (d) Terpasang alpha.8, rilis terbaru v3.0.0-alpha.7 -> UpToDate.
+    @Test
+    fun olderAlphaVersionIsNotAnUpdate() {
+        assertFalse(isUpdateAvailable("v3.0.0-alpha.7", "3.0.0-alpha.8"))
+        assertFalse(isUpdateAvailable("v3.0.0-alpha.8", "3.0.0-alpha.8"))
+    }
+
+    @Test
+    fun normalizeTagVersionKeepsAlphaSuffix() {
+        assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))
+        assertEquals("3.0.0-alpha.8", GitHubUpdateManager.normalizeTagVersion("  v3.0.0-alpha.8 "))
+        assertEquals("3.0.0", GitHubUpdateManager.normalizeTagVersion("v3.0.0"))
+        assertEquals("3.0.0-alpha.8", GitHubUpdateManager.normalizeTagVersion("V3.0.0-alpha.8"))
+        assertEquals("3.0.0-alpha.8", GitHubUpdateManager.normalizeTagVersion("3.0.0-alpha.8"))
+    }
+
+    // (e) body rilis JSON null / kosong / string "null" -> tidak ada
+    // teks "null" di dialog (kotak catatan disembunyikan UI bila kosong).
+    @Test
+    fun normalizeReleaseNotesTreatsNullAsEmpty() {
+        assertEquals("", GitHubUpdateManager.normalizeReleaseNotes(null))
+        assertEquals("", GitHubUpdateManager.normalizeReleaseNotes("null"))
+        assertEquals("", GitHubUpdateManager.normalizeReleaseNotes("NULL"))
+        assertEquals("", GitHubUpdateManager.normalizeReleaseNotes("   "))
+        assertEquals("", GitHubUpdateManager.normalizeReleaseNotes("  null  "))
+    }
+
+    @Test
+    fun normalizeReleaseNotesKeepsRealNotes() {
+        assertEquals(
+            "Perbaikan bug pemeriksa update.",
+            GitHubUpdateManager.normalizeReleaseNotes("  Perbaikan bug pemeriksa update.  ")
+        )
+    }
+}
