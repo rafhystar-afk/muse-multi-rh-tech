@@ -1626,6 +1626,7 @@ private fun WorkspaceScreen(
         mutableStateOf<Pair<ChoiceSetRecord, ChoiceOptionRecord>?>(null)
     }
     var memberPrompt by remember { mutableStateOf<MemberOpenPrompt?>(null) }
+    var sectionsExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     suspend fun refresh() {
@@ -1702,42 +1703,36 @@ private fun WorkspaceScreen(
             onRefresh = { scope.launch { refresh() } }
         )
         snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
-            Text(
-                "Anggota — ketuk ikon untuk membuka muse.ai",
-                color = colors.muted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-            )
+            // Tata letak alpha.13: baris chip "@id" kecil dengan titik warna.
+            // Ketuk chip membuka muse.ai agent itu (alpha.16); tahan lama
+            // menyisipkan @mention seperti alpha.13.
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(members, key = { it.id }) { member ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(64.dp)
+                    Box(
+                        Modifier.combinedClickable(
+                            onClick = { openMember(member) },
+                            onLongClick = {
+                                draft = (draft.trimEnd() + " @${member.id} ").trimStart()
+                            }
+                        )
                     ) {
-                        Box(
-                            Modifier.combinedClickable(
-                                onClick = { openMember(member) },
-                                onLongClick = {
-                                    draft = (draft.trimEnd() + " @${member.id} ").trimStart()
-                                }
-                            )
-                        ) {
-                            AvatarBadge(
-                                member.displayName.take(1).uppercase(),
-                                parseHexColor(member.colorHex, colors.blue),
-                                52
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            member.displayName,
-                            color = colors.ink,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                        FilterChip(
+                            selected = false,
+                            onClick = { openMember(member) },
+                            label = { Text("@${member.id}") },
+                            leadingIcon = {
+                                Box(
+                                    Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            parseHexColor(member.colorHex, colors.blue)
+                                        )
+                                )
+                            }
                         )
                     }
                 }
@@ -1866,74 +1861,124 @@ private fun WorkspaceScreen(
         )
         val members = snapshot?.members.orEmpty()
         if (approvals.isNotEmpty() || choiceSets.isNotEmpty()) {
-            Box(
+            // Strip ringkas yang bisa dilipat, tepat di atas composer.
+            // Tertutup = halaman tampil seperti alpha.13 (pesan + composer).
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
                     .background(colors.canvas)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (pendingApprovals.isNotEmpty()) {
-                        item {
-                            SectionBanner(
-                                dark,
-                                colors.softYellow,
-                                "Persetujuan menunggu • ${pendingApprovals.size}"
-                            )
-                        }
-                    }
-                    items(sortedApprovals, key = { "approval-${it.id}" }) { approval ->
-                        ApprovalCard(
-                            dark = dark,
-                            approval = approval,
-                            requester = members.firstOrNull {
-                                it.id == approval.requesterMemberId
-                            },
-                            onDecide = { decision ->
-                                decidingApproval = approval to decision
-                                decisionNote = ""
-                            }
+                if (pendingApprovals.isNotEmpty()) {
+                    Box(Modifier.weight(1f)) {
+                        SectionBanner(
+                            dark,
+                            colors.softYellow,
+                            "Persetujuan menunggu • ${pendingApprovals.size}",
+                            onClick = { sectionsExpanded = !sectionsExpanded }
                         )
                     }
-                    items(choiceSets.take(3), key = { "choice-${it.id}" }) { set ->
+                } else if (approvals.isNotEmpty()) {
+                    Box(Modifier.weight(1f)) {
+                        SectionBanner(
+                            dark,
+                            colors.softYellow,
+                            "Persetujuan • ${approvals.size}",
+                            onClick = { sectionsExpanded = !sectionsExpanded }
+                        )
+                    }
+                }
+                if (choiceSets.isNotEmpty()) {
+                    Box(Modifier.weight(1f)) {
                         SectionBanner(
                             dark,
                             colors.softBlue,
-                            "Pilihan untuk Bos • ${set.options.size}"
+                            "Pilihan untuk Bos • ${choiceSets.size}",
+                            onClick = { sectionsExpanded = !sectionsExpanded }
                         )
-                        if (set.title.isNotBlank()) {
-                            Text(
-                                set.title,
-                                color = colors.ink,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 16.sp
-                            )
-                        }
-                        if (set.description.isNotBlank()) {
-                            Text(set.description, color = colors.muted, fontSize = 13.sp)
-                        }
-                        val requester = members.firstOrNull {
-                            it.id == set.requesterMemberId
-                        }
-                        if (requester != null) {
-                            Text(
-                                "Dari ${requester.displayName}",
-                                color = colors.muted,
-                                fontSize = 12.sp
-                            )
-                        }
-                        set.options.forEachIndexed { index, option ->
-                            ChoiceOptionCard(
+                    }
+                }
+                IconButton(
+                    onClick = { sectionsExpanded = !sectionsExpanded },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        if (sectionsExpanded) Icons.Filled.ExpandLess
+                        else Icons.Filled.ExpandMore,
+                        contentDescription = if (sectionsExpanded) "Tutup" else "Buka",
+                        tint = colors.ink
+                    )
+                }
+            }
+            if (sectionsExpanded) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .background(colors.canvas)
+                ) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(sortedApprovals, key = { "approval-${it.id}" }) { approval ->
+                            ApprovalCard(
                                 dark = dark,
-                                option = option,
-                                letter = ('A' + index).toString(),
-                                chosen = set.decidedOptionId == option.id,
-                                decided = set.status == "decided",
-                                onChoose = { decidingChoice = set to option }
+                                approval = approval,
+                                requester = members.firstOrNull {
+                                    it.id == approval.requesterMemberId
+                                },
+                                onDecide = { decision ->
+                                    decidingApproval = approval to decision
+                                    decisionNote = ""
+                                }
                             )
+                        }
+                        // SATU banner untuk seluruh bagian pilihan,
+                        // bukan satu banner per set pilihan.
+                        if (choiceSets.isNotEmpty()) {
+                            item {
+                                SectionBanner(
+                                    dark,
+                                    colors.softBlue,
+                                    "Pilihan untuk Bos • ${choiceSets.size}"
+                                )
+                            }
+                        }
+                        items(choiceSets.take(3), key = { "choice-${it.id}" }) { set ->
+                            if (set.title.isNotBlank()) {
+                                Text(
+                                    set.title,
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 16.sp
+                                )
+                            }
+                            if (set.description.isNotBlank()) {
+                                Text(set.description, color = colors.muted, fontSize = 13.sp)
+                            }
+                            val requester = members.firstOrNull {
+                                it.id == set.requesterMemberId
+                            }
+                            if (requester != null) {
+                                Text(
+                                    "Dari ${requester.displayName}",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            set.options.forEachIndexed { index, option ->
+                                ChoiceOptionCard(
+                                    dark = dark,
+                                    option = option,
+                                    letter = ('A' + index).toString(),
+                                    chosen = set.decidedOptionId == option.id,
+                                    decided = set.status == "decided",
+                                    onChoose = { decidingChoice = set to option }
+                                )
+                            }
                         }
                     }
                 }
@@ -1994,18 +2039,6 @@ private fun WorkspaceScreen(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Kirim")
                 }
             }
-        }
-
-        if (driveFolderId == null) {
-            Text(
-                "Isi Tautan Folder Drive di Profil Owner untuk mengaktifkan lampiran.",
-                color = colors.muted,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.card)
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            )
         }
 
         if (showFileDialog) {

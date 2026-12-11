@@ -233,9 +233,10 @@ fun StickerCard(
 fun SectionBanner(
     dark: Boolean,
     fill: Color,
-    text: String
+    text: String,
+    onClick: (() -> Unit)? = null
 ) {
-    StickerCard(dark, fill = fill) {
+    StickerCard(dark, fill = fill, onClick = onClick) {
         Text(
             text,
             color = palette(dark).ink,

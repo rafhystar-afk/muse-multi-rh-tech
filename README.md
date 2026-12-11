@@ -4,7 +4,7 @@ Aplikasi Android alpha untuk membuka beberapa akun Muse dalam profil
 WebView yang terpisah, dilengkapi Ruang Kerja dan Tugas yang memakai
 proyek Supabase milik pengguna sendiri.
 
-Versi: `2.0.0-alpha.18`  
+Versi: `2.0.0-alpha.19`  
 Package: `id.rhtech.musemulti`
 
 ## Fitur
