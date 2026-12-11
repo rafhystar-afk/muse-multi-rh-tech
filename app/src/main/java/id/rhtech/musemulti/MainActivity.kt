@@ -17,36 +17,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import id.rhtech.musemulti.ui.AccountFilter
@@ -58,10 +40,8 @@ import id.rhtech.musemulti.ui.DailyActivityPoint
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.HomeTelemetry
 import id.rhtech.musemulti.ui.MuseAccount
-import id.rhtech.musemulti.ui.MuseColors
 import id.rhtech.musemulti.ui.MuseUsageQuota
 import id.rhtech.musemulti.ui.MuseVaultTheme
-import id.rhtech.musemulti.ui.SettingsPage
 import id.rhtech.musemulti.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -69,17 +49,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * Root aplikasi Muse Multi RH Tech v3.0.0-alpha.6.
- *
- * Basis peraja (deck Beranda, Monitor/Sesi, WebView multi-profil,
- * telemetri, update GitHub) + stack tim RH Tech dari clean13
- * (Profil Owner, Peserta + paket agent, Ruang Kerja, Tugas,
- * StaticBottomBar 5 tab, tema Terang/Gelap).
- */
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
-    private lateinit var teamStore: TeamStore
     private lateinit var telemetryCollector: TelemetryCollector
     private lateinit var backgroundWebViewHost: FrameLayout
     private val webViewManager = MuseWebViewManager()
@@ -123,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
-    private var selectedHomeTab by mutableStateOf(HomeTab.BERANDA)
+    private var selectedHomeTab by mutableStateOf(HomeTab.ACCOUNTS)
     private var selectedFilter by mutableStateOf(AccountFilter.ALL)
     private var activeAccountId by mutableStateOf<String?>(null)
     private var showAddSheet by mutableStateOf(false)
@@ -134,7 +105,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.6")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.7")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -143,21 +114,8 @@ class MainActivity : ComponentActivity() {
     private var downloadProgress by mutableIntStateOf(0)
     private var downloadError by mutableStateOf<String?>(null)
     private var downloadedApkFile by mutableStateOf<File?>(null)
-
-    // Preferensi tim (TeamStore, dimigrasi sekali jalan dari muse_app_prefs)
     private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
-    private var darkTheme by mutableStateOf(false)
-    private var autoUpdateCheck by mutableStateOf(true)
-
-    // Stack tim RH Tech
-    private var config by mutableStateOf(WorkspaceRecord())
-    private var detailAccountId by mutableStateOf<String?>(null)
-    private var showOwner by mutableStateOf(false)
-    private var showSettings by mutableStateOf(false)
-    private var showParticipants by mutableStateOf(false)
-    private var workspaceReturn by mutableStateOf(HomeTab.BERANDA)
-    private var pendingCreateTask by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -166,7 +124,6 @@ class MainActivity : ComponentActivity() {
         configureSystemBars(isHome = true)
 
         accountRepository = AccountRepository(this)
-        teamStore = TeamStore(this)
         telemetryCollector = TelemetryCollector(this)
         backgroundWebViewHost = object : FrameLayout(this) {
             override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
@@ -177,16 +134,9 @@ class MainActivity : ComponentActivity() {
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         installedVersion = GitHubUpdateManager.getInstalledVersionName(this)
-
-        // Migrasi sekali jalan: toggle peraja (muse_app_prefs) -> ui_preferences.
-        // Akun + Vault (Profil Owner, token perangkat, paket) memakai nama
-        // SharedPreferences/kunci yang sama dengan clean13, jadi langsung terbaca.
-        teamStore.migrateLegacyAppPrefs()
-        cardSoundEnabled = teamStore.cardSoundEnabled()
-        backgroundMonitorEnabled = teamStore.monitorBackground()
-        darkTheme = teamStore.darkTheme()
-        autoUpdateCheck = teamStore.autoUpdateCheck()
-        config = teamStore.workspace()
+        val appPrefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+        cardSoundEnabled = appPrefs.getBoolean("card_sound_enabled", true)
+        backgroundMonitorEnabled = appPrefs.getBoolean("bg_monitor_enabled", true)
         CardSoundEffects.enabled = cardSoundEnabled
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
@@ -202,9 +152,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MuseVaultTheme(darkTheme = darkTheme) {
+            MuseVaultTheme {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
-                val detailAccount = accounts.firstOrNull { it.id == detailAccountId }
 
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
                     configureSystemBars(isHome = activeAccountId == null, homeTab = selectedHomeTab)
@@ -229,293 +178,81 @@ class MainActivity : ComponentActivity() {
                             .alpha(0f)
                     )
 
-                    if (activeAccount != null) {
-                        WebViewWorkspaceScreen(
-                            activeAccount = activeAccount,
-                            allAccounts = accounts,
-                            renderEpoch = webViewRenderEpoch,
-                            webViewFactory = { context, account, onProgressChanged ->
-                                webViewManager.setAccountEventCallbacks(
-                                    accountId = account.id,
-                                    onIdentityDetected = { name ->
-                                        updateAccountField(account.id) { it.copy(detectedName = name) }
-                                    },
-                                    onSessionStatus = { vmState, vmName, expired ->
-                                        updateAccountField(account.id) {
-                                            it.copy(
-                                                vmState = vmState ?: it.vmState,
-                                                vmName = vmName ?: it.vmName,
-                                                sessionExpired = expired
-                                            )
-                                        }
-                                    },
-                                    onIncomingMessage = { _ ->
-                                        val isForegroundAccount = activeAccountId == account.id
-                                        if (!isForegroundAccount) {
-                                            // Show in-app message icon badge only (no OS status-bar notification)
-                                            updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
-                                        }
-                                    },
-                                    onApprovalsUpdated = { count ->
-                                        updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
-                                    },
-                                    onScheduledTasksUpdated = { tasks ->
-                                        updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
-                                    }
-                                )
-                                webViewManager.getOrCreateWebView(
-                                    context = context,
-                                    account = account,
-                                    onProgressChanged = onProgressChanged,
-                                    onUsageCaptured = { captured, isManual ->
-                                        handleUsageCaptured(account.id, captured, showToast = isManual)
-                                    },
-                                    onUsageSyncFailed = {
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            "Pastikan akun sudah login di muse.ai untuk sync kuota.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    onRendererGone = {
-                                        warmAccountIds = webViewManager.warmAccountIds
-                                        if (activeAccountId == account.id) {
-                                            webViewRenderEpoch++
-                                        }
-                                    },
-                                    onShowFileChooser = ::launchFileChooser
-                                ).also {
-                                    warmAccountIds = webViewManager.warmAccountIds
-                                }
-                            },
-                            onBackToAccounts = { returnToHome() },
-                            backLabel = if (workspaceReturn == HomeTab.WORKSPACE) {
-                                "Kembali ke Ruang Kerja"
-                            } else {
-                                "Kembali ke Beranda"
-                            },
-                            onSwitchAccount = { nextAccount -> openAccount(nextAccount) },
-                            onSyncUsage = { webView ->
-                                webViewManager.scanUsageNow(webView)
-                            },
-                            onWebAction = { testId ->
-                                webViewManager.triggerWebAction(activeAccount.id, testId)
-                            },
-                            onWebViewDetached = { detachedAccountId ->
-                                if (backgroundMonitorEnabled) {
-                                    webViewManager.attachToBackgroundHost(detachedAccountId, backgroundWebViewHost)
-                                } else {
-                                    webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
-                                }
+                    if (activeAccount == null) {
+                    AccountSwitcherScreen(
+                        accounts = accounts,
+                        selectedHomeTab = selectedHomeTab,
+                        selectedFilter = selectedFilter,
+                        telemetry = telemetry,
+                        dailyActivity = dailyActivity,
+                        warmAccountIds = warmAccountIds,
+                        cookieAccountIds = cookieAccountIds,
+                        onHomeTabSelected = { selectedHomeTab = it },
+                        onFilterSelected = { selectedFilter = it },
+                        onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
+                        onOpenAccount = { target -> openAccount(target) },
+                        onAddAccountClick = { showAddSheet = true },
+                        onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
+                        onPickAvatarPhoto = { target ->
+                            pendingAvatarAccountId = target.id
+                            avatarPickerLauncher.launch("image/*")
+                        },
+                        onUpdateAvatarStyle = { target, accentId, iconId, clearPhoto ->
+                            if (clearPhoto) {
+                                accountRepository.deleteAvatarImage(target.avatarPath)
                             }
-                        )
-                    } else if (detailAccount != null) {
-                        AccountDetailScreen(
-                            dark = darkTheme,
-                            store = teamStore,
-                            account = detailAccount,
-                            accounts = accounts,
-                            config = config,
-                            warm = detailAccount.id in warmAccountIds,
-                            multiProfileSupported = webViewManager.isMultiProfileSupported,
-                            onBack = { detailAccountId = null },
-                            onOpenAccount = { target ->
-                                detailAccountId = null
+                            updateAccountField(target.id) {
+                                it.copy(
+                                    accentId = accentId,
+                                    avatarIconId = iconId,
+                                    avatarPath = if (clearPhoto) null else it.avatarPath
+                                )
+                            }
+                        },
+                        onResetSession = { target -> resetAccountSession(target) },
+                        onDeleteAccount = { target -> deleteAccount(target) },
+                        onCloseWarmTab = { target -> closeWarmTab(target) },
+                        onCloseAllWarmTabs = { closeAllWarmTabs() },
+                        onSyncAccountQuota = { target ->
+                            val synced = webViewManager.syncAccountUsageById(target.id)
+                            if (!synced) {
                                 openAccount(target)
-                            },
-                            onAccountsChange = { updated ->
-                                accounts = updated
-                                accountRepository.saveAccounts(updated)
-                            },
-                            onOpenParticipants = { showParticipants = true },
-                            onDeleteAccount = { target -> deleteAccount(target) },
-                            onPickAvatarPhoto = { target ->
-                                pendingAvatarAccountId = target.id
-                                avatarPickerLauncher.launch("image/*")
                             }
-                        )
-                    } else if (showOwner) {
-                        OwnerScreen(
-                            dark = darkTheme,
-                            store = teamStore,
-                            accounts = accounts,
-                            config = config,
-                            onBack = { showOwner = false },
-                            onSaveConfig = { updated ->
-                                config = updated
-                                teamStore.saveWorkspace(updated)
-                            },
-                            onAccountsChange = { updated ->
-                                accounts = updated
-                                accountRepository.saveAccounts(updated)
-                            },
-                            onOpenParticipants = { showParticipants = true },
-                            onDarkChange = { enabled ->
-                                darkTheme = enabled
-                                teamStore.saveDarkTheme(enabled)
-                            },
-                            onOpenSettings = {
-                                showOwner = false
-                                showSettings = true
+                        },
+                        installedVersion = installedVersion,
+                        availableUpdate = availableUpdate,
+                        showUpdateDialog = showUpdateDialog,
+                        isCheckingUpdate = isCheckingUpdate,
+                        updateStatusMessage = updateStatusMessage,
+                        isDownloadingUpdate = isDownloadingUpdate,
+                        downloadProgress = downloadProgress,
+                        downloadError = downloadError,
+                        hasDownloadedApk = downloadedApkFile?.exists() == true,
+                        cardSoundEnabled = cardSoundEnabled,
+                        backgroundMonitorEnabled = backgroundMonitorEnabled,
+                        onCheckUpdateClick = { checkForAppUpdate(manual = true) },
+                        onOpenUpdateDialog = { showUpdateDialog = true },
+                        onDismissUpdateDialog = {
+                            if (!isDownloadingUpdate) showUpdateDialog = false
+                        },
+                        onStartUpdateDownload = { startOrInstallUpdate() },
+                        onToggleCardSound = { enabled ->
+                            cardSoundEnabled = enabled
+                            CardSoundEffects.enabled = enabled
+                            getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+                                .edit().putBoolean("card_sound_enabled", enabled).apply()
+                        },
+                        onToggleBackgroundMonitor = { enabled ->
+                            backgroundMonitorEnabled = enabled
+                            getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+                                .edit().putBoolean("bg_monitor_enabled", enabled).apply()
+                            if (!enabled) {
+                                webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
+                            } else {
+                                webViewManager.resumeAllWarmWebViews()
                             }
-                        )
-                    } else if (showSettings) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    onClick = {
-                                        showSettings = false
-                                        showOwner = true
-                                    },
-                                    shape = CircleShape,
-                                    color = MuseColors.SurfaceWhite,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MuseColors.BorderSubtle)
-                                ) {
-                                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = "Kembali ke Profil Owner",
-                                            tint = MuseColors.TextPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Kembali ke Profil Owner",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MuseColors.TextSecondary
-                                )
-                            }
-                            SettingsPage(
-                                installedVersion = installedVersion,
-                                availableUpdate = availableUpdate,
-                                isCheckingUpdate = isCheckingUpdate,
-                                updateStatusMessage = updateStatusMessage,
-                                cardSoundEnabled = cardSoundEnabled,
-                                backgroundMonitorEnabled = backgroundMonitorEnabled,
-                                darkTheme = darkTheme,
-                                autoUpdateCheck = autoUpdateCheck,
-                                warmCount = warmAccountIds.size,
-                                profileStorageBytes = telemetry.profileStorageBytes,
-                                onCheckUpdateClick = { checkForAppUpdate(manual = true) },
-                                onOpenUpdateDialog = { showUpdateDialog = true },
-                                onToggleCardSound = { enabled ->
-                                    cardSoundEnabled = enabled
-                                    CardSoundEffects.enabled = enabled
-                                    teamStore.saveCardSoundEnabled(enabled)
-                                },
-                                onToggleBackgroundMonitor = { enabled ->
-                                    backgroundMonitorEnabled = enabled
-                                    teamStore.saveMonitorBackground(enabled)
-                                    if (!enabled) {
-                                        webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
-                                    } else {
-                                        webViewManager.resumeAllWarmWebViews()
-                                    }
-                                },
-                                onToggleDarkTheme = { enabled ->
-                                    darkTheme = enabled
-                                    teamStore.saveDarkTheme(enabled)
-                                },
-                                onToggleAutoUpdateCheck = { enabled ->
-                                    autoUpdateCheck = enabled
-                                    teamStore.saveAutoUpdateCheck(enabled)
-                                },
-                                onCloseAllWarmTabs = { closeAllWarmTabs() },
-                                modifier = Modifier.weight(1f)
-                            )
                         }
-                    } else {
-                        when (selectedHomeTab) {
-                            HomeTab.WORKSPACE -> WorkspaceScreen(
-                                dark = darkTheme,
-                                store = teamStore,
-                                config = config,
-                                accounts = accounts,
-                                onOpenOwner = { showOwner = true },
-                                onOpenAccount = { target -> openAccount(target, fromWorkspace = true) }
-                            )
-                            HomeTab.TASKS -> TasksScreen(
-                                dark = darkTheme,
-                                store = teamStore,
-                                config = config,
-                                accounts = accounts,
-                                pendingCreateTask = pendingCreateTask,
-                                onPendingCreateConsumed = { pendingCreateTask = false },
-                                onOpenOwner = { showOwner = true }
-                            )
-                            else -> AccountSwitcherScreen(
-                                accounts = accounts,
-                                selectedHomeTab = selectedHomeTab,
-                                selectedFilter = selectedFilter,
-                                telemetry = telemetry,
-                                dailyActivity = dailyActivity,
-                                warmAccountIds = warmAccountIds,
-                                cookieAccountIds = cookieAccountIds,
-                                onHomeTabSelected = { selectedHomeTab = it },
-                                onFilterSelected = { selectedFilter = it },
-                                onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
-                                onOpenAccount = { target -> openAccount(target) },
-                                onAddAccountClick = { showAddSheet = true },
-                                onOpenOwner = { showOwner = true },
-                                onOpenDetail = { target -> detailAccountId = target.id },
-                                onResetSession = { target -> resetAccountSession(target) },
-                                onCloseWarmTab = { target -> closeWarmTab(target) },
-                                onCloseAllWarmTabs = { closeAllWarmTabs() },
-                                onSyncAccountQuota = { target ->
-                                    val synced = webViewManager.syncAccountUsageById(target.id)
-                                    if (!synced) {
-                                        openAccount(target)
-                                    }
-                                },
-                                installedVersion = installedVersion,
-                                availableUpdate = availableUpdate,
-                                showUpdateDialog = showUpdateDialog,
-                                isDownloadingUpdate = isDownloadingUpdate,
-                                downloadProgress = downloadProgress,
-                                downloadError = downloadError,
-                                hasDownloadedApk = downloadedApkFile?.exists() == true,
-                                onOpenUpdateDialog = { showUpdateDialog = true },
-                                onDismissUpdateDialog = {
-                                    if (!isDownloadingUpdate) showUpdateDialog = false
-                                },
-                                onStartUpdateDownload = { startOrInstallUpdate() }
-                            )
-                        }
-
-                        // Dock 5 tab statis (alpha.4): lingkaran 48dp, hanya
-                        // warna berubah saat diklik — sama untuk semua tab.
-                        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                            StaticBottomBar(
-                                dark = darkTheme,
-                                destination = selectedHomeTab,
-                                unreadTotal = accounts.sumOf { it.unreadCount },
-                                onDestination = { selectedHomeTab = it }
-                            )
-                        }
-                    }
-
-                    if (showParticipants) {
-                        ParticipantsScreen(
-                            dark = darkTheme,
-                            store = teamStore,
-                            accounts = accounts,
-                            config = config,
-                            onBack = { showParticipants = false },
-                            onAccountsChange = { updated ->
-                                accounts = updated
-                                accountRepository.saveAccounts(updated)
-                            }
-                        )
-                    }
+                    )
 
                     if (showAddSheet) {
                         AddAccountSheet(
@@ -527,6 +264,82 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                } else {
+                    WebViewWorkspaceScreen(
+                        activeAccount = activeAccount,
+                        allAccounts = accounts,
+                        renderEpoch = webViewRenderEpoch,
+                        webViewFactory = { context, account, onProgressChanged ->
+                            webViewManager.setAccountEventCallbacks(
+                                accountId = account.id,
+                                onIdentityDetected = { name ->
+                                    updateAccountField(account.id) { it.copy(detectedName = name) }
+                                },
+                                onSessionStatus = { vmState, vmName, expired ->
+                                    updateAccountField(account.id) {
+                                        it.copy(
+                                            vmState = vmState ?: it.vmState,
+                                            vmName = vmName ?: it.vmName,
+                                            sessionExpired = expired
+                                        )
+                                    }
+                                },
+                                onIncomingMessage = { _ ->
+                                    val isForegroundAccount = activeAccountId == account.id
+                                    if (!isForegroundAccount) {
+                                        // Show in-app message icon badge only (no OS status-bar notification)
+                                        updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                                    }
+                                },
+                                onApprovalsUpdated = { count ->
+                                    updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
+                                },
+                                onScheduledTasksUpdated = { tasks ->
+                                    updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
+                                }
+                            )
+                            webViewManager.getOrCreateWebView(
+                                context = context,
+                                account = account,
+                                onProgressChanged = onProgressChanged,
+                                onUsageCaptured = { captured, isManual ->
+                                    handleUsageCaptured(account.id, captured, showToast = isManual)
+                                },
+                                onUsageSyncFailed = {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Pastikan akun sudah login di muse.ai untuk sync kuota.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onRendererGone = {
+                                    warmAccountIds = webViewManager.warmAccountIds
+                                    if (activeAccountId == account.id) {
+                                        webViewRenderEpoch++
+                                    }
+                                },
+                                onShowFileChooser = ::launchFileChooser
+                            ).also {
+                                warmAccountIds = webViewManager.warmAccountIds
+                            }
+                        },
+                        onBackToAccounts = { returnToHome() },
+                        onSwitchAccount = { nextAccount -> openAccount(nextAccount) },
+                        onSyncUsage = { webView ->
+                            webViewManager.scanUsageNow(webView)
+                        },
+                        onWebAction = { testId ->
+                            webViewManager.triggerWebAction(activeAccount.id, testId)
+                        },
+                        onWebViewDetached = { detachedAccountId ->
+                            if (backgroundMonitorEnabled) {
+                                webViewManager.attachToBackgroundHost(detachedAccountId, backgroundWebViewHost)
+                            } else {
+                                webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
+                            }
+                        }
+                    )
+                }
                 }
             }
         }
@@ -610,8 +423,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun configureSystemBars(isHome: Boolean, homeTab: HomeTab = HomeTab.BERANDA) {
-        if (isHome && !darkTheme) {
+    private fun configureSystemBars(isHome: Boolean, homeTab: HomeTab = HomeTab.ACCOUNTS) {
+        if (isHome) {
             window.statusBarColor = 0xFFF4F6FA.toInt()
             window.navigationBarColor = 0xFFFFFFFF.toInt()
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -619,9 +432,9 @@ class MainActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = true
             }
         } else {
-            val dark = if (isHome) 0xFF0B1220.toInt() else 0xFF0B0D0F.toInt()
-            window.statusBarColor = dark
-            window.navigationBarColor = dark
+            val obsidian = 0xFF0B0D0F.toInt()
+            window.statusBarColor = obsidian
+            window.navigationBarColor = obsidian
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = false
@@ -638,9 +451,6 @@ class MainActivity : ComponentActivity() {
         }
         // Keep warm WebViews running while inside the app so incoming messages trigger in-app badges
         activeAccountId = null
-        // Dibuka dari Ruang Kerja -> kembali ke tab Ruang Kerja.
-        selectedHomeTab = workspaceReturn
-        workspaceReturn = HomeTab.BERANDA
         refreshTelemetry(probeNetwork = true, checkCookies = true)
     }
 
@@ -664,7 +474,7 @@ class MainActivity : ComponentActivity() {
         accountRepository.saveAccounts(updated)
     }
 
-    private fun openAccount(account: MuseAccount, fromWorkspace: Boolean = false) {
+    private fun openAccount(account: MuseAccount) {
         if (activeAccountId != null && activeAccountId != account.id) {
             flushActiveSessionDuration()
         }
@@ -688,7 +498,6 @@ class MainActivity : ComponentActivity() {
         accountRepository.recordDailyOpen()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
-        if (fromWorkspace) workspaceReturn = HomeTab.WORKSPACE
         activeAccountId = account.id
         webViewManager.setAccountBackgroundState(account.id, inBackground = false)
     }
@@ -712,6 +521,14 @@ class MainActivity : ComponentActivity() {
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         activeAccountId = newAccount.id
+    }
+
+    private fun renameAccount(account: MuseAccount, newLabel: String) {
+        val updated = accounts.map { item ->
+            if (item.id == account.id) item.copy(label = newLabel) else item
+        }
+        accounts = updated
+        accountRepository.saveAccounts(updated)
     }
 
     private fun resetAccountSession(account: MuseAccount) {
@@ -778,7 +595,6 @@ class MainActivity : ComponentActivity() {
             sessionStartElapsedMs = 0L
             activeAccountId = null
         }
-        if (detailAccountId == account.id) detailAccountId = null
         accountRepository.deleteAvatarImage(account.avatarPath)
         webViewManager.resetOrDeleteProfile(account.id)
         warmAccountIds = webViewManager.warmAccountIds
@@ -862,13 +678,7 @@ class MainActivity : ComponentActivity() {
 
     private fun checkForAppUpdate(manual: Boolean) {
         if (isCheckingUpdate) return
-        if (!manual) {
-            if (!autoUpdateCheck) return
-            val lastMs = teamStore.lastUpdateCheckMs()
-            if (lastMs > 0L && System.currentTimeMillis() - lastMs < 6L * 60L * 60L * 1000L) return
-        }
         isCheckingUpdate = true
-        teamStore.saveLastUpdateCheckMs(System.currentTimeMillis())
         if (manual) {
             updateStatusMessage = "Memeriksa rilis terbaru di GitHub..."
         }

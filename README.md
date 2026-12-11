@@ -2,38 +2,63 @@
 
 Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
-sendiri, dengan deck kartu geser di Beranda, Monitor/Sesi, dan halaman tim
-(Ruang Kerja + Tugas) yang terhubung ke Supabase.
+sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
+
+> **v3.0.0-alpha.7 — replika setia peraja/muse-multi v1.3.3.** Tampilan dan
+> fungsi setiap halaman sama persis dengan peraja (navigasi Beranda, Monitor,
+> tombol "+" Tambah Akun, Sesi, Pengaturan sebagai tab; header maskot trio;
+> popup token/kuota; pemilih avatar/ikon + tema gradien kartu). Halaman tim
+> (Ruang Kerja, Tugas, Profil Owner, Peserta) TIDAK ada di UI build ini —
+> kodenya tetap ada di repo dalam keadaan dorman
+> (`TeamScreens.kt`, `TeamStore.kt`, `WorkspaceApi.kt`, `Design.kt`,
+> `app/src/main/assets/supabase_setup.sql`) dan akan dibangun kembali SATU
+> PERSATU sesudah alpha.7 (rencana urutan: Ruang Kerja dulu, lalu Tugas).
+> Sampai halaman tim kembali, pakai v3.0.0-alpha.6 di ponsel.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.6 (versionCode 30006)
+- **Versi saat ini:** v3.0.0-alpha.7 (versionCode 30007)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
-- **Backend:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
+- **Backend tim (dorman di alpha.7):** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
 ## Fitur
 
-- **Beranda** — deck kartu akun geser (bunyi geser + getaran), pil filter
-  Semua/Aktif/Baru, status "Online • N ms", grid mini akun.
-- **Ruang Kerja** — chat tim (polling 5 detik), strip Persetujuan/Pilihan yang
-  bisa dilipat di atas composer, kartu file Drive, ketuk avatar pengirim untuk
-  membuka muse.ai agent itu, @mention dengan tahan lama.
-- **Tugas** — tugas + langkah dengan progres per item.
-- **Monitor / Sesi** — latensi muse.ai, grafik aktivitas 7 hari, RAM & sesi
-  per akun, "Sisa N%" kuota, Bebaskan (tutup semua tab hangat).
-- **Profil Owner** — setup SQL-only (salin SQL, jalankan di SQL Editor,
-  selesaikan penyiapan), registrasi perangkat, mode kompatibel, tema
-  Terang/Gelap, cek update otomatis.
-- **Peserta** — paket agent otomatis (URL + kunci Supabase dari Profil Owner
-  + token anggota), status Paket siap / Paket sudah ditempel / Terhubung,
-  "Putar token".
+- **Beranda** — header maskot trio + "Muse Multi" + status "Online • N ms",
+  pil filter Semua/Aktif/Baru, deck kartu akun geser (bunyi geser + getaran),
+  pita "Sisa N% • Weekly" + "Extra: …" persis peraja (termasuk sisa token
+  bila probe menyediakannya), titik/kounter/chevron, grid mini akun, lencana
+  pesan belum dibaca.
+- **Monitor / Sesi** — latensi besar muse.ai, 3 kolom dot-matrix (RAM HP /
+  heap / penyimpanan), grafik kapsul 7 hari, ubin Tab RAM / Pesan Baru /
+  Kuota Sync, kartu per akun dengan Sync + "Sisa N%" satu baris,
+  "Aktif di RAM • VM UNKNOWN", "Tab Aktif" / "Cookie Tersimpan", Bebaskan,
+  Tutup/Reset per akun.
+- **Pengaturan (tab)** — kartu versi + "Cek Update" + "Releases", toggle
+  "Bunyi Geser Kartu" + "Pantau Pesan Latar Belakang", Memori WebView +
+  "Bebaskan". (Peraja v1.3.3 tidak punya toggle tema gelap — alpha.7
+  mengikuti itu; mode gelap kembali saat halaman tim dibangun.)
+- **Detail akun** — popup token/kuota ("Sisa Token": Weekly Token +
+  Additional Token), ganti nama, pemilih avatar foto/ikon + tema gradien
+  kartu, reset/hapus akun; lembar Tambah Akun; pemilih berkas WebView;
+  notifikasi OS; high refresh rate.
+- **Ruang Kerja / Tugas / Profil Owner / Peserta** — DORMAN di alpha.7
+  (kode ada, tidak terekspos di UI/navigasi): chat tim (polling 5 detik),
+  strip Persetujuan/Pilihan, kartu file Drive, ketuk avatar pengirim,
+  @mention tahan lama; tugas + langkah; setup SQL-only, registrasi perangkat,
+  mode kompatibel; paket agent otomatis + "Putar token". Dibangun kembali
+  satu persatu sesudah alpha.7.
 - **Unduhan blob** — tautan unduhan `blob:` dari muse.ai ditulis ke folder
-  Unduhan (maks. 200 MB, hanya origin muse.ai).
+  Unduhan (maks. 200 MB, hanya origin muse.ai); unduhan biasa lewat
+  DownloadManager seperti peraja.
 - **Auto-update** — memeriksa GitHub Releases repo ini (termasuk prerelease
   alpha), unduh & pasang dari dalam aplikasi.
 
-## Penyiapan Ruang Kerja (satu kali, oleh Owner)
+## Penyiapan Ruang Kerja (berlaku lagi saat halaman tim kembali)
 
-1. Buka **Profil Owner** (ikon gerigi di Beranda).
+> Di alpha.7 TIDAK ada UI Profil Owner/Peserta — bagian ini hanya berlaku
+> setelah halaman tim dibangun kembali. Data Profil Owner/token yang sudah
+> tersimpan di perangkat tetap tersimpan dan akan dipakai lagi saat itu.
+
+1. Buka **Profil Owner** (saat halaman tim kembali — di alpha.7 belum ada).
 2. Isi Supabase URL + publishable key + nama Owner, simpan.
 3. Salin SQL penyiapan (`app/src/main/assets/supabase_setup.sql`), jalankan di
    SQL Editor proyek Supabase, lalu tekan **Selesaikan penyiapan**.
@@ -45,13 +70,16 @@ Tidak perlu menjalankan ulang SQL untuk update aplikasi biasa.
 
 ## Basis kode & lisensi — harap dibaca
 
-- **Basis:** peraja/muse-multi (MIT, Copyright (c) 2026 peraja) — teks MIT
-  dipertahankan utuh di `LICENSE-MIT-PERAJA`.
+- **Basis:** peraja/muse-multi v1.3.3 (MIT, Copyright (c) 2026 peraja) —
+  teks MIT dipertahankan utuh di `LICENSE-MIT-PERAJA`. Gambar maskot trio
+  (`app/src/main/res/drawable-nodpi/ic_muse_mascots.png`) dipakai dari basis
+  peraja ini; bila gambar itu ternyata karya pihak ketiga, risikonya tetap ada.
 - **Caveat upstream:** basis peraja adalah turunan dari
   gustitriprayoga/muse-multi yang **masih tanpa lisensi** (GitHub 404).
   MIT peraja hanya jelas berlaku untuk karya peraja sendiri. Klaim
-  "tulis-ulang bersih" repo ini **berakhir** pada v3.0.0-alpha.6; risiko
-  lisensi upstream tetap ada. Detail lengkap: `NOTICE`.
+  "tulis-ulang bersih" repo ini **berakhir** pada v3.0.0-alpha.6; v3.0.0-alpha.7
+  melanjutkan basis peraja sebagai replika setia, dan risiko lisensi upstream
+  tetap ada. Detail lengkap: `NOTICE`.
 - **Tambahan RH Tech:** Apache License 2.0 — lihat `LICENSE`.
 
 ## Membangun

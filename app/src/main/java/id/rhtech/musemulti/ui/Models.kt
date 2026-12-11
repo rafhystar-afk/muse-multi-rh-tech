@@ -15,13 +15,19 @@ enum class AccountFilter(val label: String) {
     NEW("Baru")
 }
 
+/** Navigasi peraja v1.3.3: Beranda ("Akun"), Monitor, Sesi, Pengaturan —
+ *  tombol "+" Tambah Akun di tengah (lihat EditorialBottomNavBar).
+ *  BERANDA/WORKSPACE/TASKS adalah nilai DORMAN untuk navigasi tim RH Tech
+ *  (TeamScreens.kt, tidak terekspos di UI alpha.7) supaya halaman tim
+ *  (Ruang Kerja, Tugas) bisa dibangun kembali satu persatu sesudahnya. */
 enum class HomeTab(val label: String) {
-    BERANDA("Beranda"),
-    WORKSPACE("Ruang Kerja"),
-    TASKS("Tugas"),
+    ACCOUNTS("Akun"),
     MONITOR("Monitor"),
     SESSIONS("Sesi"),
-    SETTINGS("Pengaturan")
+    SETTINGS("Pengaturan"),
+    BERANDA("Beranda"),
+    WORKSPACE("Ruang Kerja"),
+    TASKS("Tugas")
 }
 
 enum class AccentPreset(

@@ -3,9 +3,13 @@ Muse Multi RH Tech — NOTICE
 
 Basis kode
 ----------
-Aplikasi ini dibangun di atas peraja/muse-multi (MIT License,
+Aplikasi ini dibangun di atas peraja/muse-multi v1.3.3 (MIT License,
 Copyright (c) 2026 peraja). Teks MIT peraja dipertahankan utuh di
-berkas LICENSE-MIT-PERAJA.
+berkas LICENSE-MIT-PERAJA. Rilis v3.0.0-alpha.7 adalah replika setia
+basis peraja (tampilan dan fungsi setiap halaman sama persis); gambar
+maskot trio (app/src/main/res/drawable-nodpi/ic_muse_mascots.png)
+dipakai dari basis ini — bila gambar itu ternyata karya pihak ketiga,
+risikonya tetap ada.
 
 Caveat lisensi upstream — harap dibaca
 --------------------------------------

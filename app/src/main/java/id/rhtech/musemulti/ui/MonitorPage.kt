@@ -50,7 +50,6 @@ fun MonitorPage(
     onRefreshTelemetry: () -> Unit,
     onAddAccountClick: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
-    onOpenDetail: (MuseAccount) -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -279,7 +278,7 @@ fun MonitorPage(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MuseColors.SurfaceSoft)
-                                        .clickable { onOpenDetail(account) }
+                                        .clickable { onOpenAccount(account) }
                                         .padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {

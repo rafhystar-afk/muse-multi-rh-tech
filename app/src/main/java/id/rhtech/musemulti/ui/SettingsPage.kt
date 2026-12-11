@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -57,16 +56,12 @@ fun SettingsPage(
     updateStatusMessage: String?,
     cardSoundEnabled: Boolean,
     backgroundMonitorEnabled: Boolean,
-    darkTheme: Boolean,
-    autoUpdateCheck: Boolean,
     warmCount: Int,
     profileStorageBytes: Long,
     onCheckUpdateClick: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
-    onToggleDarkTheme: (Boolean) -> Unit,
-    onToggleAutoUpdateCheck: (Boolean) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -118,8 +113,8 @@ fun SettingsPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.logo_multi_muse_ai),
-                                contentDescription = "Muse Multi RH Tech",
+                                painter = painterResource(id = R.drawable.ic_muse_mascots),
+                                contentDescription = "Muse Multi",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .width(72.dp)
@@ -266,32 +261,6 @@ fun SettingsPage(
                             subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
                             checked = backgroundMonitorEnabled,
                             onCheckedChange = onToggleBackgroundMonitor
-                        )
-
-                        HorizontalDivider(
-                            color = MuseColors.BorderSubtle,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.DarkMode,
-                            title = "Tema Gelap",
-                            subtitle = "Tampilan gelap Midnight Orbit untuk semua halaman",
-                            checked = darkTheme,
-                            onCheckedChange = onToggleDarkTheme
-                        )
-
-                        HorizontalDivider(
-                            color = MuseColors.BorderSubtle,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.SystemUpdate,
-                            title = "Cek update otomatis saat dibuka",
-                            subtitle = "Periksa GitHub Releases saat aplikasi dibuka (maks. 1x per 6 jam)",
-                            checked = autoUpdateCheck,
-                            onCheckedChange = onToggleAutoUpdateCheck
                         )
                     }
                 }

@@ -62,7 +62,6 @@ fun WebViewWorkspaceScreen(
     renderEpoch: Int,
     webViewFactory: (Context, MuseAccount, (Int) -> Unit) -> WebView,
     onBackToAccounts: () -> Unit,
-    backLabel: String = "Kembali ke Beranda",
     onSwitchAccount: (MuseAccount) -> Unit,
     onSyncUsage: (WebView) -> Unit,
     onWebAction: (String) -> Unit,
@@ -122,7 +121,7 @@ fun WebViewWorkspaceScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Home,
-                        contentDescription = backLabel,
+                        contentDescription = "Kembali ke Home",
                         tint = MuseColors.WorkspaceTextPrimary,
                         modifier = Modifier.size(20.dp)
                     )
