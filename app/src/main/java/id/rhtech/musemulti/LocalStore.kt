@@ -357,7 +357,7 @@ class LocalStore(context: Context) {
 
     /** Catat satu buka akun hari ini (tanggal yyyy-MM-dd -> jumlah
      *  buka), retensi 14 hari, untuk grafik "Aktivitas 7 Hari" di
-     *  Monitoring. Disimpan lokal, tanpa backend. */
+     *  tab Monitor. Disimpan lokal, tanpa backend. */
     fun recordDailyOpen() {
         val prefs = app.getSharedPreferences("usage_stats", Context.MODE_PRIVATE)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

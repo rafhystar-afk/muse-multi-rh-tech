@@ -68,7 +68,7 @@ object BrowserHost {
     }
 
     /** Membebaskan SEMUA WebView hangat sekaligus (login tetap
-     *  tersimpan). Satu-satunya "Bebaskan semua" ada di Monitoring. */
+     *  tersimpan). Satu-satunya "Bebaskan semua" ada di tab Sesi. */
     fun releaseAll() {
         warmIds().forEach { release(it) }
     }

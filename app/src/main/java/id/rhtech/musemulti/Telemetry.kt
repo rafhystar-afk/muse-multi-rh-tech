@@ -57,7 +57,7 @@ object Telemetry {
 
     /** Kumpulkan semua metrik lokal (heap, RAM, data profil, ruang
      *  kosong, versi WebView) + latensi. Dipanggil berkala HANYA saat
-     *  halaman Monitoring dibuka — jangan dipanggil dari halaman lain. */
+     *  tab Monitor/Sesi dibuka — jangan dipanggil dari halaman lain. */
     suspend fun collect(context: Context): TelemetrySnapshot =
         withContext(Dispatchers.IO) {
             val app = context.applicationContext

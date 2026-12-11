@@ -47,12 +47,14 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -109,13 +111,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** v3.0.0-alpha.2: Beranda + Akun digabung jadi 1 menu; tab baru
- *  Monitoring (gabungan Monitor + Sesi + RAM). */
+/** v3.0.0-alpha.3: dock 5 tab — Monitoring alpha.2 dipisah jadi
+ *  Monitor + Sesi. Beranda tetap gabungan Beranda + Akun. */
 private enum class Destination(val label: String) {
     HOME("Beranda"),
     WORKSPACE("Ruang Kerja"),
     TASKS("Tugas"),
-    MONITORING("Monitoring")
+    MONITOR("Monitor"),
+    SESSIONS("Sesi")
 }
 
 private fun greetingFor(hour: Int): String = when (hour) {
@@ -411,16 +414,21 @@ private fun AppRoot(store: LocalStore) {
                                 onPendingCreateConsumed = { pendingCreateTask = false },
                                 onOpenOwner = { showOwner = true }
                             )
-                            Destination.MONITORING -> MonitoringScreen(
+                            Destination.MONITOR -> MonitorScreen(
                                 dark = dark,
                                 store = store,
                                 accounts = accounts,
                                 unreadCounts = unreadCounts,
-                                openAccountId = openAccountId,
-                                sessionStarts = sessionStarts,
                                 onOpenDetail = { account ->
                                     detailAccountId = account.id
-                                },
+                                }
+                            )
+                            Destination.SESSIONS -> SessionsScreen(
+                                dark = dark,
+                                store = store,
+                                accounts = accounts,
+                                openAccountId = openAccountId,
+                                sessionStarts = sessionStarts,
                                 onAccountsChange = ::persistAccounts,
                                 onCloseBrowser = { closeBrowser() }
                             )
@@ -462,8 +470,12 @@ private fun DockIcon(
                 Icons.Filled.AssignmentTurnedIn, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
-            Destination.MONITORING -> Icon(
+            Destination.MONITOR -> Icon(
                 Icons.Filled.Speed, contentDescription = null,
+                tint = tint, modifier = Modifier.size(sizeDp.dp)
+            )
+            Destination.SESSIONS -> Icon(
+                Icons.Filled.History, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
         }
@@ -531,7 +543,7 @@ private fun DockTab(
     }
 }
 
-/** Dock pil mengambang 4 tab (gaya referensi): permukaan putih,
+/** Dock pil mengambang 5 tab (gaya referensi): permukaan putih,
  *  sudut 28dp, bayangan lembut; tab aktif = pil navy. */
 @Composable
 private fun FloatingPillDock(
@@ -711,7 +723,7 @@ private fun HomeScreen(
     val measuredAccounts = accounts.filter { it.weeklyQuotaPercent >= 0 }
 
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        // Baris sapaan (gaya referensi): avatar kiri, lonceng kanan.
+        // Baris sapaan (gaya referensi): avatar kiri, lonceng + gerigi kanan.
         Row(
             Modifier
                 .fillMaxWidth()
@@ -744,19 +756,36 @@ private fun HomeScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Box(contentAlignment = Alignment.Center) {
-                IconButton(onClick = onOpenWorkspace) {
-                    Icon(
-                        Icons.Filled.Notifications,
-                        contentDescription = "Persetujuan menunggu",
-                        tint = colors.ink,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                if (pendingApprovals > 0) {
-                    Box(Modifier.align(Alignment.TopEnd)) {
-                        CountBadge(pendingApprovals)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = onOpenWorkspace,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Notifications,
+                            contentDescription = "Persetujuan menunggu",
+                            tint = colors.ink,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
+                    if (pendingApprovals > 0) {
+                        Box(Modifier.align(Alignment.TopEnd)) {
+                            CountBadge(pendingApprovals)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                IconButton(
+                    onClick = onOpenOwner,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = colors.ink,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
@@ -1425,7 +1454,7 @@ private fun AccountDialog(
  *  durasi sesi (tampil saja), aksi Kelola, dan SATU tombol navy besar
  *  "Buka". Toggle "Ikut Ruang Kerja" di sini sama dengan di Peserta.
  *  Kontrol sesi (Bebaskan/Reset sesi/Tutup) TIDAK ada di sini lagi —
- *  semuanya pindah ke halaman Monitoring (satu fungsi, satu tempat). */
+ *  semuanya pindah ke tab Sesi (satu fungsi, satu tempat). */
 @Composable
 private fun AccountDetailScreen(
     dark: Boolean,
@@ -1625,7 +1654,7 @@ private fun AccountDetailScreen(
                         )
                         Text(
                             "Kelola sesi (Bebaskan / Reset / Tutup) ada di " +
-                                "halaman Monitoring.",
+                                "tab Sesi.",
                             color = colors.muted,
                             fontSize = 12.sp
                         )
@@ -1815,26 +1844,20 @@ private fun AccountDetailScreen(
     }
 }
 
-/** Halaman Monitoring v3.0.0-alpha.2 (gabungan Monitor + Sesi + RAM,
- *  ide dari riset referensi — ditulis bersih): Performa & Koneksi,
- *  Aktivitas 7 Hari, Status & Kuota Akun, Sesi & RAM. Telemetri hanya
- *  diperbarui saat halaman ini dibuka (interval 5 detik + tarik untuk
- *  menyegarkan). Kontrol sesi (Bebaskan semua / Tutup / Reset sesi)
- *  HANYA ada di sini — layar detail agent tidak punya tombol sesi.
- *  Tombol "Buka" tetap SATU dan hanya ada di layar detail agent;
- *  baris akun di sini diketuk untuk ke detail, tanpa tombol kedua. */
+/** Tab Monitor v3.0.0-alpha.3 (dulu bagian dari halaman Monitoring
+ *  alpha.2; kini tab sendiri): Performa & Koneksi, Aktivitas 7 Hari,
+ *  Status & Kuota Akun. Telemetri hanya diperbarui saat tab ini dibuka
+ *  (interval 5 detik + tarik untuk menyegarkan). Tombol "Buka" tetap
+ *  SATU dan hanya ada di layar detail agent; baris akun di sini
+ *  diketuk untuk ke detail, tanpa tombol kedua. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MonitoringScreen(
+private fun MonitorScreen(
     dark: Boolean,
     store: LocalStore,
     accounts: List<AccountRecord>,
     unreadCounts: Map<String, Int>,
-    openAccountId: String?,
-    sessionStarts: Map<String, Long>,
-    onOpenDetail: (AccountRecord) -> Unit,
-    onAccountsChange: (List<AccountRecord>) -> Unit,
-    onCloseBrowser: () -> Unit
+    onOpenDetail: (AccountRecord) -> Unit
 ) {
     val colors = palette(dark)
     val context = LocalContext.current
@@ -1842,10 +1865,7 @@ private fun MonitoringScreen(
     var telemetry by remember { mutableStateOf<TelemetrySnapshot?>(null) }
     var cookies by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var refreshing by remember { mutableStateOf(false) }
-    var tick by remember { mutableStateOf(0L) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var confirmFreeAll by remember { mutableStateOf(false) }
-    var resetTarget by remember { mutableStateOf<AccountRecord?>(null) }
     var syncingId by remember { mutableStateOf<String?>(null) }
 
     suspend fun refreshTelemetry() {
@@ -1853,12 +1873,11 @@ private fun MonitoringScreen(
         cookies = accounts.associate { it.id to BrowserHost.hasCookies(it.id) }
     }
 
-    // Perbarui telemetri tiap 5 detik — hanya selama halaman ini tampil
-    // (LaunchedEffect berhenti saat pengguna pindah halaman).
+    // Perbarui telemetri tiap 5 detik — hanya selama tab ini tampil
+    // (LaunchedEffect berhenti saat pengguna pindah tab).
     LaunchedEffect(accounts) {
         while (true) {
             runCatching { refreshTelemetry() }
-            tick = System.currentTimeMillis()
             delay(5000)
         }
     }
@@ -1866,7 +1885,6 @@ private fun MonitoringScreen(
     val warmIds = BrowserHost.warmIds()
     val totalUnread = unreadCounts.values.sum()
     val measuredCount = accounts.count { it.weeklyQuotaPercent >= 0 }
-    val cookiesOn = accounts.count { cookies[it.id] == true }
 
     // Grafik 7 hari dari jumlah buka akun harian (dicatat lokal).
     val daily = store.dailyOpens()
@@ -1885,38 +1903,6 @@ private fun MonitoringScreen(
     }
     val totalOpensWeek = weekValues.sumOf { it.second }
 
-    fun closeWarm(account: AccountRecord) {
-        if (account.id == openAccountId) onCloseBrowser()
-        BrowserHost.release(account.id)
-        notice = "WebView ${account.label} dibebaskan. Sesi login tetap tersimpan."
-    }
-
-    fun resetAccount(account: AccountRecord) {
-        BrowserHost.resetSession(account.id)
-        onAccountsChange(
-            accounts.map {
-                if (it.id == account.id) {
-                    it.copy(
-                        openCount = 0,
-                        lastOpenedEpochMs = 0L,
-                        lastOpenedText = "Belum dibuka",
-                        weeklyQuotaPercent = -1,
-                        additionalQuotaPercent = -1,
-                        planName = "",
-                        quotaResetText = "",
-                        quotaMeasuredAtEpochMs = 0L,
-                        panelApprovals = -1,
-                        panelScheduled = -1
-                    )
-                } else {
-                    it
-                }
-            }
-        )
-        notice = "Sesi ${account.label} direset. Buka lagi akun itu untuk masuk kembali."
-        resetTarget = null
-    }
-
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         val pullState = rememberPullToRefreshState()
         PullToRefreshBox(
@@ -1925,7 +1911,6 @@ private fun MonitoringScreen(
                 refreshing = true
                 scope.launch {
                     runCatching { refreshTelemetry() }
-                    tick = System.currentTimeMillis()
                     refreshing = false
                 }
             },
@@ -1937,7 +1922,7 @@ private fun MonitoringScreen(
                 contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item { PageTitle(dark, "Monitoring", "Kinerja, sesi & RAM") }
+                item { PageTitle(dark, "Monitor", "Kinerja, kuota & aktivitas") }
                 // Kartu Performa & Koneksi.
                 item {
                     NovuCard(dark) {
@@ -2248,6 +2233,116 @@ private fun MonitoringScreen(
                         }
                     }
                 }
+                notice?.let { text ->
+                    item {
+                        NovuCard(dark, fill = colors.lightBlue) {
+                            Text(text, color = colors.ink, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Tab Sesi v3.0.0-alpha.3 (dulu bagian dari halaman Monitoring
+ *  alpha.2; kini tab sendiri): Sesi & RAM — Tab di RAM, Tab Aktif,
+ *  Cookie Tersimpan. SATU-SATUNYA tempat kontrol sesi (Bebaskan semua
+ *  / Tutup / Reset sesi); layar detail agent tidak punya tombol sesi.
+ *  Telemetri (heap) hanya diperbarui saat tab ini dibuka. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionsScreen(
+    dark: Boolean,
+    store: LocalStore,
+    accounts: List<AccountRecord>,
+    openAccountId: String?,
+    sessionStarts: Map<String, Long>,
+    onAccountsChange: (List<AccountRecord>) -> Unit,
+    onCloseBrowser: () -> Unit
+) {
+    val colors = palette(dark)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var telemetry by remember { mutableStateOf<TelemetrySnapshot?>(null) }
+    var cookies by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var refreshing by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0L) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var confirmFreeAll by remember { mutableStateOf(false) }
+    var resetTarget by remember { mutableStateOf<AccountRecord?>(null) }
+
+    suspend fun refreshTelemetry() {
+        telemetry = Telemetry.collect(context)
+        cookies = accounts.associate { it.id to BrowserHost.hasCookies(it.id) }
+    }
+
+    // Perbarui telemetri tiap 5 detik — hanya selama tab ini tampil
+    // (LaunchedEffect berhenti saat pengguna pindah tab).
+    LaunchedEffect(accounts) {
+        while (true) {
+            runCatching { refreshTelemetry() }
+            tick = System.currentTimeMillis()
+            delay(5000)
+        }
+    }
+
+    val warmIds = BrowserHost.warmIds()
+    val cookiesOn = accounts.count { cookies[it.id] == true }
+
+    fun closeWarm(account: AccountRecord) {
+        if (account.id == openAccountId) onCloseBrowser()
+        BrowserHost.release(account.id)
+        notice = "WebView ${account.label} dibebaskan. Sesi login tetap tersimpan."
+    }
+
+    fun resetAccount(account: AccountRecord) {
+        BrowserHost.resetSession(account.id)
+        onAccountsChange(
+            accounts.map {
+                if (it.id == account.id) {
+                    it.copy(
+                        openCount = 0,
+                        lastOpenedEpochMs = 0L,
+                        lastOpenedText = "Belum dibuka",
+                        weeklyQuotaPercent = -1,
+                        additionalQuotaPercent = -1,
+                        planName = "",
+                        quotaResetText = "",
+                        quotaMeasuredAtEpochMs = 0L,
+                        panelApprovals = -1,
+                        panelScheduled = -1
+                    )
+                } else {
+                    it
+                }
+            }
+        )
+        notice = "Sesi ${account.label} direset. Buka lagi akun itu untuk masuk kembali."
+        resetTarget = null
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                scope.launch {
+                    runCatching { refreshTelemetry() }
+                    tick = System.currentTimeMillis()
+                    refreshing = false
+                }
+            },
+            state = pullState,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { PageTitle(dark, "Sesi", "Tab di RAM & cookie") }
                 // Kartu Sesi & RAM.
                 item {
                     NovuCard(dark) {
