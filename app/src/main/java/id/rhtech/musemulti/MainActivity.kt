@@ -7,6 +7,8 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,11 +36,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -49,13 +51,13 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WebAsset
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,9 +69,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -89,11 +88,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -217,92 +221,16 @@ private fun AppRoot(store: LocalStore) {
                 else -> Scaffold(
                     containerColor = colors.canvas,
                     bottomBar = {
-                        // Dock standar Material3 selebar layar
-                        // (alpha.12): NavigationBar biasa, tanpa bilah
-                        // mengambang membulat.
-                        Column(Modifier.fillMaxWidth().background(colors.canvas)) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(colors.line.copy(alpha = 0.35f))
-                            )
-                            NavigationBar(containerColor = colors.card) {
-                                    val itemColors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor =
-                                            if (dark) Color.White else colors.blue,
-                                        selectedTextColor =
-                                            if (dark) Color.White else colors.blue,
-                                        indicatorColor =
-                                            if (dark) colors.blue else colors.softBlue,
-                                        unselectedIconColor = colors.muted,
-                                        unselectedTextColor = colors.muted
-                                    )
-                                    NavigationBarItem(
-                                        selected = destination == Destination.ACCOUNTS,
-                                        onClick = { destination = Destination.ACCOUNTS },
-                                        icon = {
-                                            Icon(
-                                                Icons.Filled.Group,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = { Text(Destination.ACCOUNTS.label) },
-                                        colors = itemColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = destination == Destination.MONITOR,
-                                        onClick = { destination = Destination.MONITOR },
-                                        icon = {
-                                            Icon(
-                                                Icons.Filled.BarChart,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = { Text(Destination.MONITOR.label) },
-                                        colors = itemColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = destination == Destination.SESSIONS,
-                                        onClick = { destination = Destination.SESSIONS },
-                                        icon = {
-                                            Icon(
-                                                Icons.Filled.WebAsset,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = { Text(Destination.SESSIONS.label) },
-                                        colors = itemColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = destination == Destination.WORKSPACE,
-                                        onClick = { destination = Destination.WORKSPACE },
-                                        icon = {
-                                            Icon(
-                                                Icons.Filled.Forum,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = { Text(Destination.WORKSPACE.label) },
-                                        colors = itemColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = destination == Destination.TASKS,
-                                        onClick = {
-                                            destination = Destination.TASKS
-                                        },
-                                        icon = {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.Assignment,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = { Text(Destination.TASKS.label) },
-                                        colors = itemColors
-                                    )
-                                }
-                            }
-                        }
+                        // Dock baru (alpha.22): pil mengambang membulat
+                        // dengan bayangan lembut, BUKAN bilah standar
+                        // menempel; tab aktif berupa pil biru berisi.
+                        FloatingDock(
+                            dark = dark,
+                            destination = destination,
+                            accountCount = accounts.size,
+                            onDestination = { destination = it }
+                        )
+                    }
                 ) { padding ->
                     Box(
                         Modifier
@@ -370,6 +298,196 @@ private fun AppRoot(store: LocalStore) {
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Ikon denyut (pulse) untuk tab Monitor — digambar sebagai garis
+ *  polyline, karena Material Icons tidak menyediakan ikon denyut. */
+@Composable
+private fun PulseIcon(tint: Color, sizeDp: Int) {
+    Canvas(Modifier.size(sizeDp.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(0f, h * 0.55f)
+            lineTo(w * 0.30f, h * 0.55f)
+            lineTo(w * 0.42f, h * 0.12f)
+            lineTo(w * 0.56f, h * 0.88f)
+            lineTo(w * 0.68f, h * 0.55f)
+            lineTo(w, h * 0.55f)
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/** Ikon satu tab dock + lencana kecil di sudut ikon (mis. jumlah akun,
+ *  "OK"). */
+@Composable
+private fun DockIcon(
+    dark: Boolean,
+    dest: Destination,
+    tint: Color,
+    sizeDp: Int,
+    badge: String?
+) {
+    val colors = palette(dark)
+    Box(contentAlignment = Alignment.Center) {
+        when (dest) {
+            Destination.ACCOUNTS -> Icon(
+                Icons.Filled.Group,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(sizeDp.dp)
+            )
+            Destination.MONITOR -> PulseIcon(tint, sizeDp)
+            Destination.SESSIONS -> Icon(
+                Icons.Filled.History,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(sizeDp.dp)
+            )
+            Destination.WORKSPACE -> Icon(
+                Icons.Filled.Forum,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(sizeDp.dp)
+            )
+            Destination.TASKS -> Icon(
+                Icons.Filled.AssignmentTurnedIn,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(sizeDp.dp)
+            )
+        }
+        if (badge != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-5).dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.yellow)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    badge,
+                    color = Color.Black,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Satu tab dock mengambang: tab aktif berupa pil biru berisi (ikon +
+ *  label sebaris, label selalu satu baris); tab nonaktif berupa ikon di
+ *  atas label, label satu baris 10sp. */
+@Composable
+private fun DockTab(
+    dark: Boolean,
+    dest: Destination,
+    selected: Boolean,
+    badge: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = palette(dark)
+    if (selected) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = colors.blue,
+            modifier = modifier.clickable(onClick = onClick)
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DockIcon(dark, dest, Color.White, 20, badge)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    dest.label,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier
+                .clickable(onClick = onClick)
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            DockIcon(dark, dest, colors.muted, 22, badge)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                dest.label,
+                color = colors.muted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+/** Dock baru (alpha.22): pil mengambang membulat dengan bayangan lembut.
+ *  Tab aktif berukuran sesuai isi (pil biru), tab nonaktif berbagi sisa
+ *  lebar — label "Ruang Kerja" muat satu baris dalam segala keadaan. */
+@Composable
+private fun FloatingDock(
+    dark: Boolean,
+    destination: Destination,
+    accountCount: Int,
+    onDestination: (Destination) -> Unit
+) {
+    val colors = palette(dark)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.canvas)
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = colors.card,
+            border = BorderStroke(1.5.dp, colors.line),
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Destination.values().forEach { dest ->
+                    val selected = destination == dest
+                    DockTab(
+                        dark = dark,
+                        dest = dest,
+                        selected = selected,
+                        badge = when (dest) {
+                            Destination.ACCOUNTS -> accountCount.toString()
+                            Destination.MONITOR -> "OK"
+                            else -> null
+                        },
+                        modifier = if (selected) Modifier else Modifier.weight(1f),
+                        onClick = { onDestination(dest) }
+                    )
                 }
             }
         }
@@ -497,7 +615,15 @@ private fun AccountsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            AppHeader(dark, "MULTI MUSE.AI", "by RH TECH • ${accounts.size} akun", onToggleTheme)
+            AppHeader(
+                dark,
+                "MULTI MUSE.AI",
+                "by RH TECH • ${accounts.size} akun",
+                onToggleTheme,
+                // Muat ulang: baca ulang akun tersimpan (jumlah dibuka,
+                // terakhir dibuka, kuota hasil probe) lewat jalur biasa.
+                onRefresh = { onAccountsChange(store.accounts()) }
+            )
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
@@ -619,7 +745,7 @@ private fun AccountsScreen(
                                                 else Color.Transparent
                                             )
                                             .clickable { filter = value }
-                                            .padding(vertical = 8.dp),
+                                            .padding(vertical = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -677,18 +803,12 @@ private fun AccountsScreen(
                 items(filtered, key = { it.id }) { account ->
                     val accent = accentColor(account.accentId)
                     AccentStripeCard(dark, accent, onClick = { onOpenAccount(account) }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AvatarBadge(account.initials, accent)
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        account.label,
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 17.sp,
-                                        maxLines = 1
-                                    )
+                                    // Baris 1: nama + pil status (satu baris).
                                     // Pil status jujur: "Online" hanya bila
                                     // WebView akun sedang hangat; bila tidak,
                                     // tampilkan kondisi terakhir yang diketahui.
@@ -710,10 +830,21 @@ private fun AccountsScreen(
                                             else -> colors.amberText
                                         }
                                         Text(
+                                            account.label,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 17.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
                                             pillText,
                                             color = pillInk,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
                                             modifier = Modifier
                                                 .background(
                                                     pillFill,
@@ -721,26 +852,41 @@ private fun AccountsScreen(
                                                 )
                                                 .padding(horizontal = 10.dp, vertical = 3.dp)
                                         )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            account.workspaceRole,
-                                            color = colors.muted,
-                                            fontSize = 12.sp
-                                        )
                                     }
+                                    // Baris 2: peran. Satu baris nama+pil+peran
+                                    // tidak muat untuk kombinasi terpanjang
+                                    // (pil "Pernah dibuka" + peran panjang) di
+                                    // ponsel 360dp, jadi peran tampil di bawah
+                                    // nama seperti mockup simulasi yang
+                                    // disetujui Bos.
+                                    Text(
+                                        account.workspaceRole,
+                                        color = colors.muted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                IconButton(onClick = { editing = account }) {
+                                IconButton(
+                                    onClick = { editing = account },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
                                     Icon(
                                         Icons.Filled.Edit,
                                         contentDescription = "Ubah akun",
-                                        tint = colors.ink
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                IconButton(onClick = { deleting = account }) {
+                                IconButton(
+                                    onClick = { deleting = account },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
                                     Icon(
                                         Icons.Filled.Delete,
                                         contentDescription = "Hapus akun",
-                                        tint = colors.red
+                                        tint = colors.red,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -843,7 +989,15 @@ private fun AccountsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                OutlinedButton(onClick = { onOpenAccount(account) }) {
+                                // Tombol "Buka" BIRU SOLID (alpha.12),
+                                // bukan outline.
+                                Button(
+                                    onClick = { onOpenAccount(account) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.blue,
+                                        contentColor = Color.White
+                                    )
+                                ) {
                                     Icon(
                                         Icons.Filled.OpenInNew,
                                         contentDescription = null,
@@ -871,7 +1025,7 @@ private fun AccountsScreen(
         ) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Spacer(Modifier.width(4.dp))
-            Text("+ Tambah", fontWeight = FontWeight.Bold)
+            Text("Tambah", fontWeight = FontWeight.Bold)
         }
     }
 
@@ -1115,7 +1269,13 @@ private fun OwnerScreen(
             dark,
             "MULTI MUSE.AI",
             "Profil Owner • ${config.owner.callName}",
-            onToggleTheme
+            onToggleTheme,
+            // Muat ulang: baca ulang konfigurasi tersimpan ke draf.
+            onRefresh = {
+                draft = store.workspace()
+                notice = null
+                error = null
+            }
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
@@ -1664,7 +1824,14 @@ private fun ParticipantsScreen(
 
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        AppHeader(dark, "MULTI MUSE.AI", "Peserta Ruang Kerja • Paket agent otomatis", onToggleTheme)
+        AppHeader(
+            dark,
+            "MULTI MUSE.AI",
+            "Peserta Ruang Kerja • Paket agent otomatis",
+            onToggleTheme,
+            // Muat ulang: baca ulang status aktif tiap agent.
+            onRefresh = { refreshTick++ }
+        )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -3751,7 +3918,14 @@ private fun SessionsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        AppHeader(dark, "MULTI MUSE.AI", "Sesi & Memori • Kelola tab & cookie login", onToggleTheme)
+        AppHeader(
+            dark,
+            "MULTI MUSE.AI",
+            "Sesi & Memori • Kelola tab & cookie login",
+            onToggleTheme,
+            // Muat ulang: baca ulang daftar WebView yang sedang hangat.
+            onRefresh = { refreshWarm() }
+        )
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
