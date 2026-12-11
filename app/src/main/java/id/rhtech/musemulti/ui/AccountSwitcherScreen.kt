@@ -372,7 +372,6 @@ private fun AccountsPage(
                                 )
                             }
                         }
-                    }
                         Surface(
                             onClick = onOpenOwner,
                             shape = CircleShape,
