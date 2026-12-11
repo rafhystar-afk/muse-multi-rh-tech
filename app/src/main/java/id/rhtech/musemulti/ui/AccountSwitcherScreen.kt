@@ -229,6 +229,11 @@ fun AccountSwitcherScreen(
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
                         onCloseAllWarmTabs = onCloseAllWarmTabs
                     )
+
+                    // Nilai dorman tim (BERANDA/WORKSPACE/TASKS): tidak pernah
+                    // dipilih di UI alpha.7 — cabang ini hanya agar `when`
+                    // exhaustive; lihat HomeTab di Models.kt.
+                    else -> Unit
                 }
             }
 

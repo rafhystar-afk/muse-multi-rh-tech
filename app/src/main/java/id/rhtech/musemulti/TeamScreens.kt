@@ -124,6 +124,12 @@ fun DockIcon(
                 Icons.Filled.Home, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
+            // ACCOUNTS = Beranda peraja; dipetakan ke ikon Home yang sama
+            // (dorman di alpha.7 — dock tim tidak terekspos di UI).
+            HomeTab.ACCOUNTS -> Icon(
+                Icons.Filled.Home, contentDescription = null,
+                tint = tint, modifier = Modifier.size(sizeDp.dp)
+            )
             HomeTab.WORKSPACE -> Icon(
                 Icons.Filled.Forum, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
