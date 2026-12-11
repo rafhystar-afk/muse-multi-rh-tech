@@ -13,9 +13,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.draggable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -700,6 +701,7 @@ private fun HomeScreen(
     val colors = palette(dark)
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val warmIds = BrowserHost.warmIds()
     var creating by remember { mutableStateOf(false) }
     var latencyMs by remember { mutableStateOf<Long?>(null) }
     var filter by remember { mutableStateOf(0) } // 0 Semua, 1 Aktif, 2 Baru
@@ -855,7 +857,7 @@ private fun HomeScreen(
                                 dark = dark,
                                 account = account,
                                 unread = unreadCounts[account.id] ?: 0,
-                                warm = BrowserHost.isWarm(account.id),
+                                warm = warmIds.contains(account.id),
                                 onOpenDetail = onOpenDetail,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -872,7 +874,7 @@ private fun HomeScreen(
                                 dark = dark,
                                 account = account,
                                 unread = unreadCounts[account.id] ?: 0,
-                                warm = BrowserHost.isWarm(account.id),
+                                warm = warmIds.contains(account.id),
                                 onOpenDetail = onOpenDetail,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -889,7 +891,7 @@ private fun HomeScreen(
                                 dark = dark,
                                 account = account,
                                 unread = unreadCounts[account.id] ?: 0,
-                                warm = BrowserHost.isWarm(account.id),
+                                warm = warmIds.contains(account.id),
                                 onOpenDetail = onOpenDetail,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1003,7 +1005,7 @@ private fun HomeScreen(
                                 account = account,
                                 isFront = index == front,
                                 unread = unreadCounts[account.id] ?: 0,
-                                warm = BrowserHost.isWarm(account.id),
+                                warm = warmIds.contains(account.id),
                                 onClick = {
                                     if (index == front) onOpenDetail(account)
                                     else changeFront(
@@ -1842,6 +1844,7 @@ private fun AccountDetailScreen(
  *  jumlah buka harian, kuota hasil probe. "VM UNKNOWN" jujur: VM
  *  memang tidak terdeteksi di v3. Telemetri diperbarui tiap 5 detik
  *  hanya selama tab ini dibuka + tarik untuk menyegarkan. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MonitorScreen(
     dark: Boolean,
