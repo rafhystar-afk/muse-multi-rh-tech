@@ -112,3 +112,29 @@ uninstall dan tanpa kehilangan konfigurasi Profil Owner maupun
 token perangkat. Jalankan ulang SQL penyiapan terbaru di Supabase
 sebelum memakai kartu file, lalu isi Tautan Folder Drive di
 Profil Owner bila ingin memakai lampiran.
+
+## 11. Buka muse.ai agent dari ikonnya (alpha.16)
+
+Di Ruang Kerja, ketuk ikon anggota pada baris anggota di atas
+chat, atau ikon di samping tiap pesan, untuk membuka halaman
+muse.ai agent itu — WebView terisolasi yang sama seperti tombol
+**Buka** di halaman Akun, jadi sesi tiap akun tidak tercampur.
+Di atas halaman agent ada tombol **Kembali ke Ruang Kerja**.
+
+Pemetaan bersifat generik per anggota ke akun: aplikasi mencari
+akun yang ID Anggotanya (diisi di halaman Akun) sama dengan ID
+anggota Ruang Kerja. Anggota baru seperti KAPTEN ikut berfungsi
+begitu akunnya dipilih dan ID Anggotanya diisi; tidak ada nama
+yang di-hardcode. Ikon Bos tidak membuka apa-apa karena Bos
+tidak punya sesi muse.ai.
+
+Bila belum ada akun yang terhubung ke anggota itu, atau akunnya
+belum pernah dibuka (belum login ke muse.ai), ketukan
+menampilkan arahan singkat — bukan halaman kosong — dan
+menawarkan untuk membuka akunnya agar bisa login. Tahan lama
+pada ikon anggota atau ikon pesan tetap menyisipkan @mention
+seperti sebelumnya.
+
+Tidak ada perubahan backend Supabase di alpha.16. APK memakai
+keystore debug tetap yang sama dengan alpha.14/alpha.15,
+sehingga dapat dipasang menimpa alpha.15 tanpa uninstall.

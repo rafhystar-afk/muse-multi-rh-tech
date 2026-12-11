@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,12 +115,26 @@ private fun AppRoot(store: LocalStore) {
     var accounts by remember { mutableStateOf(store.accounts()) }
     var config by remember { mutableStateOf(store.workspace()) }
     var openAccountId by remember { mutableStateOf<String?>(null) }
+    var workspaceReturn by remember { mutableStateOf(false) }
     var showOwner by remember { mutableStateOf(false) }
     val colors = palette(dark)
 
     fun persistAccounts(next: List<AccountRecord>) {
         accounts = next
         store.saveAccounts(next)
+    }
+
+    fun openAccount(account: AccountRecord, fromWorkspace: Boolean) {
+        val updated = account.copy(
+            openCount = account.openCount + 1,
+            lastOpenedEpochMs = System.currentTimeMillis(),
+            lastOpenedText = store.openedText()
+        )
+        persistAccounts(
+            accounts.map { if (it.id == account.id) updated else it }
+        )
+        workspaceReturn = fromWorkspace
+        openAccountId = account.id
     }
 
     fun persistConfig(next: WorkspaceRecord) {
@@ -134,7 +149,11 @@ private fun AppRoot(store: LocalStore) {
                 openAccount != null -> BrowserScreen(
                     dark = dark,
                     account = openAccount,
-                    onBack = { openAccountId = null }
+                    backLabel = if (workspaceReturn) "Kembali ke Ruang Kerja" else null,
+                    onBack = {
+                        openAccountId = null
+                        workspaceReturn = false
+                    }
                 )
                 showOwner -> OwnerScreen(
                     dark = dark,
@@ -199,27 +218,19 @@ private fun AppRoot(store: LocalStore) {
                                 },
                                 onOpenOwner = { showOwner = true },
                                 onAccountsChange = ::persistAccounts,
-                                onOpenAccount = { account ->
-                                    val updated = account.copy(
-                                        openCount = account.openCount + 1,
-                                        lastOpenedEpochMs = System.currentTimeMillis(),
-                                        lastOpenedText = store.openedText()
-                                    )
-                                    persistAccounts(
-                                        accounts.map { if (it.id == account.id) updated else it }
-                                    )
-                                    openAccountId = account.id
-                                }
+                                onOpenAccount = { account -> openAccount(account, false) }
                             )
                             Destination.WORKSPACE -> WorkspaceScreen(
                                 dark = dark,
                                 store = store,
                                 config = config,
+                                accounts = accounts,
                                 onToggleTheme = {
                                     dark = !dark
                                     store.saveDarkTheme(dark)
                                 },
-                                onOpenOwner = { showOwner = true }
+                                onOpenOwner = { showOwner = true },
+                                onOpenAccount = { account -> openAccount(account, true) }
                             )
                             Destination.TASKS -> TasksScreen(
                                 dark = dark,
@@ -241,7 +252,12 @@ private fun AppRoot(store: LocalStore) {
 }
 
 @Composable
-private fun BrowserScreen(dark: Boolean, account: AccountRecord, onBack: () -> Unit) {
+private fun BrowserScreen(
+    dark: Boolean,
+    account: AccountRecord,
+    backLabel: String? = null,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val colors = palette(dark)
     var webView by remember(account.id) { mutableStateOf<WebView?>(null) }
@@ -260,6 +276,17 @@ private fun BrowserScreen(dark: Boolean, account: AccountRecord, onBack: () -> U
                     contentDescription = "Kembali",
                     tint = colors.ink
                 )
+            }
+            if (backLabel != null) {
+                Text(
+                    backLabel,
+                    color = colors.blue,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    modifier = Modifier.clickable { onBack() }
+                )
+                Spacer(Modifier.width(8.dp))
             }
             AvatarBadge(account.initials, accentColor(account.accentId), 34)
             Spacer(Modifier.width(8.dp))
@@ -1246,12 +1273,21 @@ private fun SetupNeeded(
 }
 
 @Composable
+/** Arahan saat ikon anggota diketuk: buka akunnya, atau jelaskan kenapa belum bisa. */
+private data class MemberOpenPrompt(
+    val title: String,
+    val message: String,
+    val account: AccountRecord? = null
+)
+
 private fun WorkspaceScreen(
     dark: Boolean,
     store: LocalStore,
     config: WorkspaceRecord,
+    accounts: List<AccountRecord>,
     onToggleTheme: () -> Unit,
-    onOpenOwner: () -> Unit
+    onOpenOwner: () -> Unit,
+    onOpenAccount: (AccountRecord) -> Unit
 ) {
     val token = remember(config) { store.deviceToken() }
     if (!config.ready || token.isNullOrBlank()) {
@@ -1277,6 +1313,7 @@ private fun WorkspaceScreen(
     var decidingChoice by remember {
         mutableStateOf<Pair<ChoiceSetRecord, ChoiceOptionRecord>?>(null)
     }
+    var memberPrompt by remember { mutableStateOf<MemberOpenPrompt?>(null) }
     val listState = rememberLazyListState()
 
     suspend fun refresh() {
@@ -1288,6 +1325,48 @@ private fun WorkspaceScreen(
         } catch (failure: Exception) {
             error = WorkspaceApi.friendly(failure)
         }
+    }
+
+    /** Akun yang dipetakan ke anggota Ruang Kerja lewat ID Anggota di halaman Akun. */
+    fun accountForMember(memberId: String): AccountRecord? {
+        val wanted = memberId.trim().lowercase(Locale.ROOT)
+        if (wanted.isEmpty()) return null
+        return accounts.firstOrNull {
+            it.workspaceMemberId.trim().lowercase(Locale.ROOT) == wanted
+        }
+    }
+
+    /** Ketuk ikon anggota: buka muse.ai agent itu, atau beri arahan bila belum bisa. */
+    fun openMember(member: MemberRecord) {
+        if (member.isOwner || member.id == config.owner.memberId) {
+            memberPrompt = MemberOpenPrompt(
+                title = member.displayName,
+                message = "Bos tidak memiliki sesi muse.ai, jadi ikon ini " +
+                    "tidak membuka halaman akun."
+            )
+            return
+        }
+        val account = accountForMember(member.id)
+        if (account == null) {
+            memberPrompt = MemberOpenPrompt(
+                title = member.displayName,
+                message = "Belum ada akun yang terhubung ke anggota ${member.displayName}. " +
+                    "Pilih akun di halaman Akun, isi ID Anggota dengan \"${member.id}\", " +
+                    "lalu kembali ke sini."
+            )
+            return
+        }
+        if (account.openCount == 0) {
+            memberPrompt = MemberOpenPrompt(
+                title = member.displayName,
+                message = "Akun ${account.label} belum pernah dibuka, jadi belum login " +
+                    "ke muse.ai. Buka akunnya sekarang untuk login, lalu kembali " +
+                    "ke Ruang Kerja.",
+                account = account
+            )
+            return
+        }
+        onOpenAccount(account)
     }
 
     LaunchedEffect(config, token) {
@@ -1311,26 +1390,44 @@ private fun WorkspaceScreen(
             onRefresh = { scope.launch { refresh() } }
         )
         snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
+            Text(
+                "Anggota — ketuk ikon untuk membuka muse.ai",
+                color = colors.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(members, key = { it.id }) { member ->
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            draft = (draft.trimEnd() + " @${member.id} ").trimStart()
-                        },
-                        label = { Text("@${member.id}") },
-                        leadingIcon = {
-                            Box(
-                                Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(parseHexColor(member.colorHex, colors.blue))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(64.dp)
+                    ) {
+                        Box(
+                            Modifier.combinedClickable(
+                                onClick = { openMember(member) },
+                                onLongClick = {
+                                    draft = (draft.trimEnd() + " @${member.id} ").trimStart()
+                                }
+                            )
+                        ) {
+                            AvatarBadge(
+                                member.displayName.take(1).uppercase(),
+                                parseHexColor(member.colorHex, colors.blue),
+                                52
                             )
                         }
-                    )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            member.displayName,
+                            color = colors.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -1363,11 +1460,20 @@ private fun WorkspaceScreen(
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                     ) {
                         if (!mine) {
-                            AvatarBadge(
-                                (member?.displayName ?: message.memberId).take(1).uppercase(),
-                                parseHexColor(member?.colorHex ?: "", colors.blue),
-                                36
-                            )
+                            Box(
+                                Modifier.combinedClickable(
+                                    onClick = { member?.let { openMember(it) } },
+                                    onLongClick = {
+                                        draft = (draft.trimEnd() + " @${message.memberId} ").trimStart()
+                                    }
+                                )
+                            ) {
+                                AvatarBadge(
+                                    (member?.displayName ?: message.memberId).take(1).uppercase(),
+                                    parseHexColor(member?.colorHex ?: "", colors.blue),
+                                    36
+                                )
+                            }
                             Spacer(Modifier.width(8.dp))
                         }
                         Surface(
@@ -1813,6 +1919,32 @@ private fun WorkspaceScreen(
             },
             dismissButton = {
                 TextButton(onClick = { decidingChoice = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    memberPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { memberPrompt = null },
+            title = { Text(prompt.title) },
+            text = { Text(prompt.message) },
+            confirmButton = {
+                if (prompt.account != null) {
+                    TextButton(
+                        onClick = {
+                            val account = prompt.account
+                            memberPrompt = null
+                            onOpenAccount(account)
+                        }
+                    ) { Text("Buka akun") }
+                } else {
+                    TextButton(onClick = { memberPrompt = null }) { Text("OK") }
+                }
+            },
+            dismissButton = {
+                if (prompt.account != null) {
+                    TextButton(onClick = { memberPrompt = null }) { Text("Nanti") }
+                }
             }
         )
     }
