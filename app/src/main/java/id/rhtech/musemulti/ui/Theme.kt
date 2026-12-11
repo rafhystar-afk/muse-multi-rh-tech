@@ -58,9 +58,6 @@ import java.io.File
  *  semua halaman peraja ikut berubah saat MainActivity mengubahnya
  *  (tema Terang Clean Light / Gelap Midnight Orbit, toggle di Pengaturan). */
 internal var museDarkTheme by mutableStateOf(false)
-    private set
-
-internal fun setMuseDarkTheme(dark: Boolean) { museDarkTheme = dark }
 
 /**
  * Warm Coral-Orange Editorial palette inspired by the user's visual reference:
@@ -233,7 +230,7 @@ fun MuseVaultTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    setMuseDarkTheme(darkTheme)
+    museDarkTheme = darkTheme
     MaterialTheme(
         colorScheme = if (darkTheme) MuseEditorialDarkColorScheme else MuseEditorialColorScheme,
         typography = MuseTypography,
