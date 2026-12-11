@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- APK auto-update yang diunduh ke folder Downloads. -->
-    <external-path name="Download" path="Download/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

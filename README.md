@@ -1,96 +1,65 @@
 # Muse Multi RH Tech
 
-Aplikasi Android alpha untuk membuka beberapa akun Muse dalam profil
-WebView yang terpisah, dilengkapi Ruang Kerja dan Tugas yang memakai
-proyek Supabase milik pengguna sendiri.
+Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
+THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
+sendiri, dengan deck kartu geser di Beranda, Monitor/Sesi, dan halaman tim
+(Ruang Kerja + Tugas) yang terhubung ke Supabase.
 
-Versi: `2.0.0-alpha.19`  
-Package: `id.rhtech.musemulti`
+- **Paket:** `id.rhtech.musemulti`
+- **Versi saat ini:** v3.0.0-alpha.6 (versionCode 30006)
+- **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
+- **Backend:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
 ## Fitur
 
-- Daftar akun lokal dengan nama, warna, dan inisial avatar.
-- Profil WebView terpisah untuk setiap akun bila perangkat mendukung
-  multi-profile WebView.
-- Unduhan HTTPS dan `blob:` dari muse.ai ke folder Unduhan.
-- Profil Owner untuk panggilan Owner, nama ruang, peserta, dan
-  konfigurasi Supabase.
-- Penyiapan backend SQL-only: salin SQL dari aplikasi, jalankan satu
-  kali di SQL Editor proyek Supabase pengguna, lalu selesaikan
-  penyiapan di aplikasi.
-- Pusat Persetujuan: agent meminta persetujuan Owner (tindakan,
-  alasan, dampak); Owner menyetujui atau menolak dari bagian
-  Persetujuan di bawah pesan Ruang Kerja. Keputusan tidak dapat
-  diubah setelah dikirim.
-- Pilihan untuk Bos: agent mengirim satu set pilihan (judul,
-  deskripsi, plus-minus tiap opsi); Owner mengetuk satu opsi untuk
-  memilih. Pilihan tersimpan di Supabase dan terlihat oleh agent;
-  pilihan yang sudah diputuskan tidak dapat diubah kecuali set
-  pilihan baru.
-- Berbagi file Drive: Profil Owner punya kolom opsional Tautan
-  Folder Drive. Bila terisi, tombol lampiran (+) di Ruang Kerja
-  aktif: buka folder Drive, unggah berkas, tempel tautan berkas,
-  lalu kirim sebagai kartu file (nama, ukuran, tombol Buka/Unduh).
-  Agent juga bisa mengirim kartu file yang sama lewat
-  `mm_agent_send_message` dengan parameter file opsional. Alur v1
-  ini memakai aplikasi Drive untuk mengunggah, bukan upload
-  langsung dari aplikasi.
-- Paket agent otomatis: halaman Peserta Ruang Kerja (dari Profil
-  Owner) punya toggle per agent — menyalakannya langsung membuat
-  paket dari data Profil Owner. Salin paket dan tempel satu kali ke
-  chat agent; aplikasi tidak bisa mengirim paket langsung ke akun
-  Muse agent lain. Status Paket siap / Paket sudah ditempel /
-  Terhubung, plus tombol Putar token. Paket tersimpan terenkripsi
-  di perangkat.
-- Ruang Kerja untuk pesan tim dan Tugas untuk pekerjaan beserta
-  langkah-langkahnya.
-- Tema terang Clean Light dan tema gelap Midnight Orbit dengan gaya
-  Sticker Pop.
+- **Beranda** — deck kartu akun geser (bunyi geser + getaran), pil filter
+  Semua/Aktif/Baru, status "Online • N ms", grid mini akun.
+- **Ruang Kerja** — chat tim (polling 5 detik), strip Persetujuan/Pilihan yang
+  bisa dilipat di atas composer, kartu file Drive, ketuk avatar pengirim untuk
+  membuka muse.ai agent itu, @mention dengan tahan lama.
+- **Tugas** — tugas + langkah dengan progres per item.
+- **Monitor / Sesi** — latensi muse.ai, grafik aktivitas 7 hari, RAM & sesi
+  per akun, "Sisa N%" kuota, Bebaskan (tutup semua tab hangat).
+- **Profil Owner** — setup SQL-only (salin SQL, jalankan di SQL Editor,
+  selesaikan penyiapan), registrasi perangkat, mode kompatibel, tema
+  Terang/Gelap, cek update otomatis.
+- **Peserta** — paket agent otomatis (URL + kunci Supabase dari Profil Owner
+  + token anggota), status Paket siap / Paket sudah ditempel / Terhubung,
+  "Putar token".
+- **Unduhan blob** — tautan unduhan `blob:` dari muse.ai ditulis ke folder
+  Unduhan (maks. 200 MB, hanya origin muse.ai).
+- **Auto-update** — memeriksa GitHub Releases repo ini (termasuk prerelease
+  alpha), unduh & pasang dari dalam aplikasi.
 
-Satu proyek Supabase berarti satu Ruang Kerja. Aplikasi tidak membawa
-URL Supabase, key, token, atau identitas tim bawaan.
+## Penyiapan Ruang Kerja (satu kali, oleh Owner)
 
-## Penyiapan singkat
+1. Buka **Profil Owner** (ikon gerigi di Beranda).
+2. Isi Supabase URL + publishable key + nama Owner, simpan.
+3. Salin SQL penyiapan (`app/src/main/assets/supabase_setup.sql`), jalankan di
+   SQL Editor proyek Supabase, lalu tekan **Selesaikan penyiapan**.
+4. Di **Peserta**, aktifkan agent — paketnya disalin dan ditempel sekali ke
+   chat agent tersebut. (Aplikasi tidak bisa mendorong paket langsung ke akun
+   Muse lain; penempelan satu kali oleh Bos tetap diperlukan.)
 
-1. Tambahkan akun pada halaman **Akun** dan nyalakan **Ikut Ruang
-   Kerja** untuk peserta.
-2. Buka **Profil Owner** dari halaman Akun.
-3. Isi panggilan Owner, nama ruang, Project URL Supabase, dan
-   publishable/anon key proyek Anda.
-4. Salin SQL penyiapan, jalankan di Supabase SQL Editor, lalu tekan
-   **Selesaikan penyiapan**.
-5. Buka **Peserta Ruang Kerja** dari Profil Owner, nyalakan toggle
-   agent, lalu salin paket setiap agent hanya kepada agent yang
-   bersangkutan (tempel satu kali ke chat agent).
+Tidak perlu menjalankan ulang SQL untuk update aplikasi biasa.
 
-Panduan lengkap ada di [docs/penyiapan.md](docs/penyiapan.md) dan
-catatan keamanan di [docs/keamanan.md](docs/keamanan.md).
+## Basis kode & lisensi — harap dibaca
 
-## Build
+- **Basis:** peraja/muse-multi (MIT, Copyright (c) 2026 peraja) — teks MIT
+  dipertahankan utuh di `LICENSE-MIT-PERAJA`.
+- **Caveat upstream:** basis peraja adalah turunan dari
+  gustitriprayoga/muse-multi yang **masih tanpa lisensi** (GitHub 404).
+  MIT peraja hanya jelas berlaku untuk karya peraja sendiri. Klaim
+  "tulis-ulang bersih" repo ini **berakhir** pada v3.0.0-alpha.6; risiko
+  lisensi upstream tetap ada. Detail lengkap: `NOTICE`.
+- **Tambahan RH Tech:** Apache License 2.0 — lihat `LICENSE`.
 
-Prasyarat: JDK 17 dan Android SDK platform 34.
+## Membangun
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-APK debug hasil CI memakai keystore debug RH Tech yang tetap
-(disimpan sebagai GitHub Actions secret, bukan di repo), sehingga
-update antar-alpha sejak alpha.14 dapat dipasang menimpa tanpa
-uninstall. Jangan uninstall sebelum mempertimbangkan bahwa
-konfigurasi lokal dan token perangkat akan ikut terhapus.
-
-## Status dan lisensi
-
-Ini aplikasi tidak resmi dan tidak berafiliasi dengan Muse atau
-Supabase. Pengguna bertanggung jawab atas akun, proyek Supabase, dan
-data mereka sendiri.
-
-Implementasi aplikasi dan backend SQL dalam repo ini adalah karya
-orisinal RH Tech dan dilisensikan di bawah
-[Apache License 2.0](LICENSE). Lihat juga [NOTICE](NOTICE).
-
-Font antarmuka adalah Poppins (The Poppins Project Authors) yang
-dibundel di `app/src/main/res/font/`, dilisensikan di bawah
-SIL Open Font License 1.1 — lihat
-[`app/src/main/assets/OFL-Poppins.txt`](app/src/main/assets/OFL-Poppins.txt).
+Build CI (GitHub Actions, `.github/workflows/build.yml`) memakai keystore
+debug stabil dari secrets `DEBUG_KEYSTORE_*`. Rilis diterbitkan lewat
+`.github/workflows/release.yml` setelah APK terverifikasi.

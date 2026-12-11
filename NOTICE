@@ -1,8 +1,27 @@
-Muse Multi RH Tech
-Copyright 2026 RH Tech
+Muse Multi RH Tech — NOTICE
+===========================
 
-This product includes software developed by RH Tech.
-Licensed under the Apache License, Version 2.0. See LICENSE.
+Basis kode
+----------
+Aplikasi ini dibangun di atas peraja/muse-multi (MIT License,
+Copyright (c) 2026 peraja). Teks MIT peraja dipertahankan utuh di
+berkas LICENSE-MIT-PERAJA.
 
-Muse and Supabase are trademarks of their respective owners; this
-unofficial application is not affiliated with or endorsed by them.
+Caveat lisensi upstream — harap dibaca
+--------------------------------------
+Basis peraja itu sendiri merupakan turunan dari
+gustitriprayoga/muse-multi, yang pada saat rilis ini MASIH TANPA
+lisensi (endpoint lisensi GitHub mengembalikan 404). Lisensi MIT
+peraja hanya jelas berlaku untuk karya peraja sendiri, bukan untuk
+bagian kode turunan upstream yang membentuk sebagian besar repo
+basis. Dengan kata lain: klaim "tulis-ulang bersih" repo ini
+BERAKHIR pada rilis v3.0.0-alpha.6, dan risiko lisensi upstream
+tetap ada sampai upstream gustitriprayoga/muse-multi diberi lisensi
+atau bagian turunannya ditulis ulang.
+
+Tambahan karya RH Tech
+----------------------
+Semua perubahan dan penambahan oleh RH Tech (Profil Owner, Peserta
+Ruang Kerja + paket agent, Ruang Kerja, Tugas, mode kompatibel,
+unduhan blob, rebrand, tema Novu) dilisensikan di bawah Apache
+License 2.0 — lihat berkas LICENSE.

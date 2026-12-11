@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use(::load)
+    }
 }
 
 android {
@@ -12,11 +21,15 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30005
-        versionName = "3.0.0-alpha.5"
+        versionCode = 30006
+        versionName = "3.0.0-alpha.6"
     }
 
     signingConfigs {
+        // CI: keystore debug stabil dari GitHub Actions secrets
+        // (DEBUG_KEYSTORE_PATH / DEBUG_KEYSTORE_PASSWORD / DEBUG_KEY_ALIAS /
+        // DEBUG_KEY_PASSWORD), sama seperti alpha.14-22 dan v3.0.0-alpha.1-5.
+        // Tanpa env, debug memakai keystore debug bawaan AGP.
         val debugKeystorePath = System.getenv("DEBUG_KEYSTORE_PATH")
         if (!debugKeystorePath.isNullOrBlank()) {
             getByName("debug") {
@@ -24,6 +37,14 @@ android {
                 storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("DEBUG_KEY_ALIAS")
                 keyPassword = System.getenv("DEBUG_KEY_PASSWORD")
+            }
+        }
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
     }
@@ -35,6 +56,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -46,8 +70,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
 }
 
 dependencies {
@@ -55,6 +85,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

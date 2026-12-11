@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,13 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Sistem desain v3 (dari awal, referensi Novu Interface Co.):
- * latar abu-abu sangat muda, kartu putih bersudut besar + bayangan
- * lembut, navy #0A2540 untuk kartu hero / tombol utama / tab aktif,
- * biru muda #DCE9F7 untuk kartu ringkasan dan lingkaran ikon, teks
- * hitam + abu-abu. Font Poppins (OFL) — padanan terdekat font di
- * gambar referensi (nama persisnya tidak dapat dikenali dari gambar).
- * Tidak ada lagi gaya Sticker Pop / alpha.12 / alpha.13-22 di sini.
+ * Sistem desain v3 (dari awal, referensi Novu Interface Co.) — port dari
+ * Design.kt kode bersih (v3.0.0-alpha.1-5): latar abu-abu sangat muda,
+ * kartu putih bersudut besar + bayangan lembut, navy #0A2540 untuk kartu
+ * hero / tombol utama / tab aktif, biru muda #DCE9F7 untuk kartu
+ * ringkasan dan lingkaran ikon, teks hitam + abu-abu. Font Poppins
+ * (OFL). Dipakai halaman tim (Ruang Kerja, Tugas, Profil Owner,
+ * Peserta, detail agent); Beranda/Monitor/Sesi memakai tema peraja
+ * (MuseColors) yang paletnya sudah sepadan.
  */
 
 val Poppins = FontFamily(
@@ -229,51 +229,6 @@ fun NovuCard(
         color = fill ?: colors.card,
         contentColor = colors.ink,
         shadowElevation = 4.dp
-    ) {
-        Box(Modifier.padding(16.dp)) { content() }
-    }
-}
-
-/** Kartu hero navy (gaya kartu "Your Next Appointment" di referensi):
- *  isi putih / biru muda di atas navy. */
-@Composable
-fun NavyHeroCard(
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit
-) {
-    val colors = palette(dark)
-    Surface(
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-        ),
-        shape = RoundedCornerShape(24.dp),
-        color = colors.navyCard,
-        contentColor = Color.White,
-        shadowElevation = 6.dp
-    ) {
-        Box(Modifier.padding(18.dp)) { content() }
-    }
-}
-
-/** Kartu ringkasan biru muda (gaya "Health Overview" di referensi). */
-@Composable
-fun LightBlueCard(
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit
-) {
-    val colors = palette(dark)
-    Surface(
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-        ),
-        shape = RoundedCornerShape(24.dp),
-        color = colors.lightBlue,
-        contentColor = colors.ink,
-        shadowElevation = 2.dp
     ) {
         Box(Modifier.padding(16.dp)) { content() }
     }
@@ -484,16 +439,20 @@ fun CountBadge(count: Int) {
     }
 }
 
+/** Warna agent dari ID aksen. ID mengikuti AccentPreset basis peraja
+ *  (emerald/oranye, mint/teal, cyan, lavender, coral, amber) agar
+ *  warna anggota Ruang Kerja sama dengan warna kartu deck Beranda. */
 fun accentColor(accentId: String): Color = when (accentId) {
-    "emerald" -> Color(0xFF10B981)
+    "emerald" -> Color(0xFFEC6619)
+    "mint" -> Color(0xFF1F9D55)
+    "cyan" -> Color(0xFF2F7CF6)
+    "lavender" -> Color(0xFF7C5CFC)
+    "coral" -> Color(0xFFD9538F)
+    "amber" -> Color(0xFFB87314)
     "sky" -> Color(0xFF0EA5E9)
     "amber_dark" -> Color(0xFFF59E0B)
     "gold" -> Color(0xFFEAB308)
-    "amber" -> Color(0xFFF6B531)
-    "coral" -> Color(0xFFF4768B)
-    "lavender" -> Color(0xFF4F49C4)
     "orange" -> Color(0xFFF59A5B)
-    "cyan" -> Color(0xFF0284C7)
     "abu" -> Color(0xFF6B7280)
     "cokelat" -> Color(0xFF8A5D3B)
     "zaitun" -> Color(0xFF687A3D)
@@ -502,15 +461,16 @@ fun accentColor(accentId: String): Color = when (accentId) {
 }
 
 fun accentHex(accentId: String): String = when (accentId) {
-    "emerald" -> "#10B981"
+    "emerald" -> "#EC6619"
+    "mint" -> "#1F9D55"
+    "cyan" -> "#2F7CF6"
+    "lavender" -> "#7C5CFC"
+    "coral" -> "#D9538F"
+    "amber" -> "#B87314"
     "sky" -> "#0EA5E9"
     "amber_dark" -> "#F59E0B"
     "gold" -> "#EAB308"
-    "amber" -> "#F6B531"
-    "coral" -> "#F4768B"
-    "lavender" -> "#4F49C4"
     "orange" -> "#F59A5B"
-    "cyan" -> "#0284C7"
     "abu" -> "#6B7280"
     "cokelat" -> "#8A5D3B"
     "zaitun" -> "#687A3D"
@@ -519,15 +479,16 @@ fun accentHex(accentId: String): String = when (accentId) {
 }
 
 val accentChoices = listOf(
+    "emerald" to "Oranye",
     "mint" to "Teal",
-    "emerald" to "Emerald",
+    "cyan" to "Biru",
+    "lavender" to "Ungu",
+    "coral" to "Merah muda",
+    "amber" to "Ochre",
     "sky" to "Langit",
     "amber_dark" to "Amber",
     "gold" to "Emas",
-    "coral" to "Merah muda",
-    "lavender" to "Ungu",
-    "orange" to "Oranye",
-    "cyan" to "Biru",
+    "orange" to "Oranye terang",
     "merah" to "Merah",
     "abu" to "Abu-abu"
 )
@@ -549,177 +510,8 @@ fun formatSessionDuration(totalSeconds: Long): String {
     }
 }
 
-/** Indikator dot-matrix RAM (ide umum dari referensi; digambar bersih):
- *  15 titik; yang terisi = persen terpakai. */
-@Composable
-fun DotMatrixIndicator(dark: Boolean, percent: Int, dots: Int = 15) {
-    val colors = palette(dark)
-    val filled = ((percent.coerceIn(0, 100)) * dots + 50) / 100
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(dots) { index ->
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (index < filled) colors.navy else colors.line)
-            )
-        }
-    }
-}
-
-/** Campur warna dengan warna lain (0 = warna asal, 1 = warna campur). */
-private fun Color.mixed(with: Color, fraction: Float): Color = Color(
-    red = red + (with.red - red) * fraction,
-    green = green + (with.green - green) * fraction,
-    blue = blue + (with.blue - blue) * fraction,
-    alpha = alpha
-)
-
-/** Gradien kartu deck per warna agent (ide umum dari referensi;
- *  digambar bersih): terang -> warna agent -> gelap, diagonal. */
-fun accentGradient(accentId: String): List<Color> {
-    val base = accentColor(accentId)
-    return listOf(
-        base.mixed(Color.White, 0.22f),
-        base,
-        base.mixed(Color.Black, 0.25f)
-    )
-}
-
-/** Grid dot-matrix 5 kolom x 3 baris (gaya kolom "Performa &
- *  Koneksi" di referensi): terisi dari kiri atas, persen terpakai. */
-@Composable
-fun DotMatrixGrid(
-    dark: Boolean,
-    percent: Int,
-    columns: Int = 5,
-    rows: Int = 3
-) {
-    val colors = palette(dark)
-    val total = columns * rows
-    val filled = ((percent.coerceIn(0, 100)) * total + 50) / 100
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(rows) { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(columns) { col ->
-                    val index = row * columns + col
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (index < filled) colors.cobalt else colors.line
-                            )
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Grafik batang kapsul 7 hari (gaya referensi): semua batang sama
- *  tinggi, nilai tampil sebagai pil di dalam bawah batang; hari ini
- *  biru kobalt, hari lain abu-abu terang, label hari di bawah. */
-@Composable
-fun CapsuleBarChart(
-    dark: Boolean,
-    values: List<Pair<String, Int>>,
-    todayIndex: Int
-) {
-    val colors = palette(dark)
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.Bottom
-    ) {
-        values.forEachIndexed { index, (label, count) ->
-            val today = index == todayIndex
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .height(140.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (today) colors.cobalt else colors.line),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Box(
-                        Modifier
-                            .padding(bottom = 6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (today) Color.White.copy(alpha = 0.28f)
-                                else colors.card
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            count.toString(),
-                            color = if (today) Color.White else colors.muted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            style = tabularStyle
-                        )
-                    }
-                }
-                Text(
-                    label,
-                    color = if (today) colors.ink else colors.muted,
-                    fontSize = 11.sp,
-                    fontWeight = if (today) FontWeight.Bold else FontWeight.Normal
-                )
-            }
-        }
-    }
-}
-
-/** Ubin angka ringkas (gaya "Tab RAM n/N" di referensi): label kecil
- *  di atas, angka besar berwarna di bawah, ikon opsional. */
-@Composable
-fun StatTile(
-    dark: Boolean,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color? = null,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
-) {
-    val colors = palette(dark)
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = colors.lightBlue
-    ) {
-        Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(label, color = colors.muted, fontSize = 11.sp, maxLines = 1)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (icon != null) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = valueColor ?: colors.ink,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    value,
-                    color = valueColor ?: colors.ink,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    style = tabularStyle
-                )
-            }
-        }
-    }
+fun formatMb(mb: Long): String = if (mb >= 1024) {
+    String.format("%.1f GB", mb / 1024.0)
+} else {
+    "$mb MB"
 }

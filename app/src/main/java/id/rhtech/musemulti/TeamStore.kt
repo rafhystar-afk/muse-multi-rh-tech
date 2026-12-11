@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -12,51 +11,25 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class AccountRecord(
-    val id: String,
-    val label: String,
-    val accentId: String = "mint",
-    val avatarText: String = "",
-    val lastOpenedText: String = "Belum dibuka",
-    val targetUrl: String = "https://muse.ai",
-    val openCount: Int = 0,
-    val lastOpenedEpochMs: Long = 0L,
-    val workspaceEnabled: Boolean = false,
-    val workspaceMemberId: String = "",
-    val workspaceRole: String = "Agent",
-    val agentSetupStatus: String = "NOT_PREPARED",
-    /** Kuota mingguan muse.ai (persen terpakai) dari probe WebView akun
-     *  yang sudah dibuka. -1 = belum pernah diukur; JANGAN diisi angka
-     *  lain tanpa hasil probe nyata. */
-    val weeklyQuotaPercent: Int = -1,
-    val quotaResetText: String = "",
-    val quotaMeasuredAtEpochMs: Long = 0L,
-    /** Kuota Additional (persen terpakai) dari probe yang sama. -1 = belum
-     *  pernah diukur / tidak tampil di halaman. */
-    val additionalQuotaPercent: Int = -1,
-    /** Nama paket muse.ai (mis. "Pro") bila tampil di halaman Usage. */
-    val planName: String = "",
-    /** Total detik sesi akun ini dibuka (akumulasi dari buka/tutup). */
-    val totalSessionSeconds: Long = 0L,
-    /** Deteksi panel muse.ai di WebView akun (-1 = belum terdeteksi):
-     *  jumlah approval menunggu dan tugas terjadwal. */
-    val panelApprovals: Int = -1,
-    val panelScheduled: Int = -1
-) {
-    val initials: String
-        get() = avatarText.trim().take(2).uppercase(Locale.ROOT).ifEmpty {
-            label.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                .take(2).joinToString("") { it.first().uppercase() }
-                .ifEmpty { "M" }
-        }
-}
-
+/**
+ * Penyimpanan konfigurasi tim RH Tech — port dari LocalStore kode bersih
+ * (v3.0.0-alpha.1-5). Akun disimpan AccountRepository (SharedPreferences
+ * "muse_multi_accounts" yang sama, jadi akun alpha.5 terbawa); di sini
+ * hanya konfigurasi Ruang Kerja / Profil Owner / token perangkat / paket
+ * agent / preferensi UI.
+ *
+ * MIGRASI: Vault memakai SharedPreferences "rh_tech_secure_values" dan
+ * alias AndroidKeyStore "muse_multi_rh_tech_local_config" yang SAMA
+ * dengan kode bersih, dan package + sertifikat signing juga sama — jadi
+ * konfigurasi terenkripsi (Supabase URL/key, token perangkat, paket
+ * agent, rahasia bootstrap) dari alpha.5 dapat dibaca langsung tanpa
+ * penyiapan ulang.
+ */
 data class OwnerRecord(
     val callName: String = "Bos",
     val displayName: String = "",
@@ -134,99 +107,8 @@ object Vault {
     }
 }
 
-class LocalStore(context: Context) {
+class TeamStore(context: Context) {
     private val app = context.applicationContext
-    private val accountPrefs = app.getSharedPreferences("muse_multi_accounts", Context.MODE_PRIVATE)
-
-    fun accounts(): List<AccountRecord> {
-        if (!accountPrefs.contains(ACCOUNTS_KEY)) {
-            val first = listOf(AccountRecord(id = "muse_profile_1", label = "Muse 1"))
-            saveAccounts(first)
-            return first
-        }
-        val raw = accountPrefs.getString(ACCOUNTS_KEY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            List(array.length()) { index ->
-                val item = array.getJSONObject(index)
-                AccountRecord(
-                    id = item.getString("id"),
-                    label = item.getString("label"),
-                    accentId = item.optString("accentId", "mint"),
-                    avatarText = item.optString("avatarText", ""),
-                    lastOpenedText = item.optString("lastOpenedText", "Belum dibuka"),
-                    targetUrl = item.optString("targetUrl", "https://muse.ai"),
-                    openCount = item.optInt("openCount", 0),
-                    lastOpenedEpochMs = item.optLong("lastOpenedEpochMs", 0L),
-                    workspaceEnabled = item.optBoolean("workspaceEnabled", false),
-                    workspaceMemberId = item.optString("workspaceMemberId", ""),
-                    workspaceRole = item.optString("workspaceRole", "Agent"),
-                    agentSetupStatus = item.optString("agentSetupStatus", "NOT_PREPARED"),
-                    weeklyQuotaPercent = item.optInt("weeklyQuotaPercent", -1),
-                    quotaResetText = item.optString("quotaResetText", ""),
-                    quotaMeasuredAtEpochMs = item.optLong("quotaMeasuredAtEpochMs", 0L),
-                    additionalQuotaPercent = item.optInt("additionalQuotaPercent", -1),
-                    planName = item.optString("planName", ""),
-                    totalSessionSeconds = item.optLong("totalSessionSeconds", 0L),
-                    panelApprovals = item.optInt("panelApprovals", -1),
-                    panelScheduled = item.optInt("panelScheduled", -1)
-                )
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun saveAccounts(accounts: List<AccountRecord>) {
-        val previous = mutableMapOf<String, JSONObject>()
-        accountPrefs.getString(ACCOUNTS_KEY, null)?.let { raw ->
-            runCatching {
-                val array = JSONArray(raw)
-                for (i in 0 until array.length()) {
-                    val item = array.getJSONObject(i)
-                    previous[item.optString("id")] = JSONObject(item.toString())
-                }
-            }
-        }
-        val output = JSONArray()
-        accounts.forEach { account ->
-            val item = previous[account.id] ?: JSONObject()
-            item.put("id", account.id)
-            item.put("label", account.label)
-            item.put("status", if (account.openCount > 0) "ACTIVE" else "NEW")
-            item.put("accentId", account.accentId)
-            item.put("avatarText", account.avatarText)
-            item.put("lastOpenedText", account.lastOpenedText)
-            item.put("targetUrl", account.targetUrl)
-            item.put("openCount", account.openCount)
-            item.put("lastOpenedEpochMs", account.lastOpenedEpochMs)
-            item.put("workspaceEnabled", account.workspaceEnabled)
-            item.put("workspaceMemberId", account.workspaceMemberId)
-            item.put("workspaceRole", account.workspaceRole)
-            item.put("agentSetupStatus", account.agentSetupStatus)
-            item.put("weeklyQuotaPercent", account.weeklyQuotaPercent)
-            item.put("quotaResetText", account.quotaResetText)
-            item.put("quotaMeasuredAtEpochMs", account.quotaMeasuredAtEpochMs)
-            item.put("additionalQuotaPercent", account.additionalQuotaPercent)
-            item.put("planName", account.planName)
-            item.put("totalSessionSeconds", account.totalSessionSeconds)
-            item.put("panelApprovals", account.panelApprovals)
-            item.put("panelScheduled", account.panelScheduled)
-            output.put(item)
-        }
-        accountPrefs.edit().putString(ACCOUNTS_KEY, output.toString()).apply()
-    }
-
-    fun newAccountId(): String =
-        "muse_" + UUID.randomUUID().toString().replace("-", "").take(12)
-
-    fun suggestedLabel(accounts: List<AccountRecord>): String {
-        val used = accounts.map { it.label.trim().lowercase(Locale.ROOT) }.toSet()
-        var number = 1
-        while ("muse $number" in used) number++
-        return "Muse $number"
-    }
-
-    fun openedText(): String =
-        "Dibuka " + SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID")).format(Date())
 
     fun workspace(): WorkspaceRecord {
         val raw = Vault.read(app, CONFIG_KEY) ?: return WorkspaceRecord()
@@ -317,86 +199,85 @@ class LocalStore(context: Context) {
         Vault.write(app, PACKETS_KEY, root.toString())
     }
 
-    fun darkTheme(): Boolean =
+    private fun uiPrefs() =
         app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .getBoolean("dark_theme", false)
+
+    fun darkTheme(): Boolean = uiPrefs().getBoolean("dark_theme", false)
 
     fun saveDarkTheme(enabled: Boolean) {
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .edit().putBoolean("dark_theme", enabled).apply()
+        uiPrefs().edit().putBoolean("dark_theme", enabled).apply()
     }
 
     /** Preferensi v3: pantau pesan latar belakang (badge belum dibaca)
      *  dan cek update otomatis dari GitHub Releases saat aplikasi dibuka. */
-    fun monitorBackground(): Boolean =
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .getBoolean("monitor_background", true)
+    fun monitorBackground(): Boolean = uiPrefs().getBoolean("monitor_background", true)
 
     fun saveMonitorBackground(enabled: Boolean) {
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .edit().putBoolean("monitor_background", enabled).apply()
+        uiPrefs().edit().putBoolean("monitor_background", enabled).apply()
     }
 
-    fun autoUpdateCheck(): Boolean =
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .getBoolean("auto_update_check", true)
+    fun autoUpdateCheck(): Boolean = uiPrefs().getBoolean("auto_update_check", true)
 
     fun saveAutoUpdateCheck(enabled: Boolean) {
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .edit().putBoolean("auto_update_check", enabled).apply()
+        uiPrefs().edit().putBoolean("auto_update_check", enabled).apply()
     }
 
     /** Bunyi geser kartu deck Beranda (efek "flick" hasil sintesis;
      *  default menyala). */
-    fun cardSoundEnabled(): Boolean =
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .getBoolean("card_sound", true)
+    fun cardSoundEnabled(): Boolean = uiPrefs().getBoolean("card_sound", true)
 
     fun saveCardSoundEnabled(enabled: Boolean) {
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .edit().putBoolean("card_sound", enabled).apply()
+        uiPrefs().edit().putBoolean("card_sound", enabled).apply()
     }
 
-    fun lastUpdateCheckMs(): Long =
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .getLong("last_update_check_ms", 0L)
+    fun lastUpdateCheckMs(): Long = uiPrefs().getLong("last_update_check_ms", 0L)
 
     fun saveLastUpdateCheckMs(value: Long) {
-        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
-            .edit().putLong("last_update_check_ms", value).apply()
+        uiPrefs().edit().putLong("last_update_check_ms", value).apply()
     }
 
-    /** Catat satu buka akun hari ini (tanggal yyyy-MM-dd -> jumlah
-     *  buka), retensi 14 hari, untuk grafik "Aktivitas 7 Hari" di
-     *  tab Monitor. Disimpan lokal, tanpa backend. */
-    fun recordDailyOpen() {
-        val prefs = app.getSharedPreferences("usage_stats", Context.MODE_PRIVATE)
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val root = runCatching {
-            JSONObject(prefs.getString(DAILY_OPENS_KEY, null) ?: "{}")
-        }.getOrDefault(JSONObject())
-        root.put(today, root.optInt(today, 0) + 1)
-        val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
-        val cutoffDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(cutoff))
-        root.keys().asSequence().toList().forEach { key ->
-            if (key < cutoffDate) root.remove(key)
+    /** Migrasi sekali jalan (alpha.6): preferensi peraja lama di
+     *  "muse_app_prefs" (card_sound_enabled, bg_monitor_enabled)
+     *  disalin ke "ui_preferences" bila kunci barunya belum ada.
+     *  Dipanggil sekali saat aplikasi dibuka. */
+    fun migrateLegacyAppPrefs() {
+        val legacy = app.getSharedPreferences("muse_app_prefs", Context.MODE_PRIVATE)
+        val target = uiPrefs()
+        val editor = target.edit()
+        var changed = false
+        if (!target.contains("card_sound") && legacy.contains("card_sound_enabled")) {
+            editor.putBoolean("card_sound", legacy.getBoolean("card_sound_enabled", true))
+            changed = true
         }
-        prefs.edit().putString(DAILY_OPENS_KEY, root.toString()).apply()
+        if (!target.contains("monitor_background") && legacy.contains("bg_monitor_enabled")) {
+            editor.putBoolean(
+                "monitor_background",
+                legacy.getBoolean("bg_monitor_enabled", true)
+            )
+            changed = true
+        }
+        if (changed) editor.apply()
     }
 
-    /** Peta tanggal yyyy-MM-dd -> jumlah buka akun hari itu. */
+    /** Peta tanggal yyyy-MM-dd -> jumlah buka akun hari itu, untuk grafik
+     *  "Aktivitas 7 Hari" di tab Monitor. Menggabungkan dua sumber:
+     *  "usage_stats" (kode bersih alpha.2-5) dan "muse_multi_accounts"
+     *  (basis peraja) — jadi riwayat buka lama tetap terhitung. */
     fun dailyOpens(): Map<String, Int> {
-        val prefs = app.getSharedPreferences("usage_stats", Context.MODE_PRIVATE)
-        val root = runCatching {
-            JSONObject(prefs.getString(DAILY_OPENS_KEY, null) ?: "{}")
-        }.getOrDefault(JSONObject())
-        return buildMap {
-            root.keys().forEach { key -> put(key, root.optInt(key, 0)) }
+        val merged = mutableMapOf<String, Int>()
+        listOf("usage_stats", "muse_multi_accounts").forEach { prefsName ->
+            val prefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            val root = runCatching {
+                JSONObject(prefs.getString(DAILY_OPENS_KEY, null) ?: "{}")
+            }.getOrDefault(JSONObject())
+            root.keys().forEach { key ->
+                merged[key] = maxOf(merged[key] ?: 0, root.optInt(key, 0))
+            }
         }
+        return merged
     }
 
     companion object {
-        private const val ACCOUNTS_KEY = "accounts_json"
         private const val CONFIG_KEY = "workspace_config_v1"
         private const val DEVICE_KEY = "workspace_device_token_v1"
         private const val BOOTSTRAP_KEY = "sql_bootstrap_secret"
@@ -434,5 +315,9 @@ class LocalStore(context: Context) {
 
         fun driveFolderWebUrl(value: String): String? =
             driveFolderId(value)?.let { "https://drive.google.com/drive/folders/$it" }
+
+        /** Teks tanggal buka terakhir, "Dibuka dd MMM, HH:mm". */
+        fun openedText(): String =
+            "Dibuka " + SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID")).format(Date())
     }
 }
