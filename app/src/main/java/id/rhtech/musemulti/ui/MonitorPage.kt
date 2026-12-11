@@ -370,17 +370,25 @@ fun MonitorPage(
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "Weekly" + if (quota.weeklyResetText.isNotEmpty()) " • Reset ${quota.weeklyResetText}" else "",
+                                                        text = "Weekly" + if (quota.weeklyResetText.isNotEmpty()) " • ${shortWeeklyResetText(quota.weeklyResetText)}" else "",
                                                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                                        color = MuseColors.TextMuted
+                                                        color = MuseColors.TextMuted,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f, fill = false)
+                                                            .padding(end = 8.dp)
                                                     )
                                                     Text(
                                                         text = "Sisa $leftPct%",
                                                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                                        color = MuseColors.TextPrimary
+                                                        color = MuseColors.TextPrimary,
+                                                        maxLines = 1,
+                                                        softWrap = false
                                                     )
                                                 }
                                                 Box(
@@ -431,6 +439,26 @@ fun MonitorPage(
             }
         }
     }
+}
+
+/**
+ * Perpendek kalimat reset kuota dari probe menjadi "Reset: <tanggal>".
+ * Probe mengembalikan kalimat bebas, mis. "Batas mingguan diatur ulang pada
+ * 18 Des" — tanggalnya ada di ujung kalimat, jadi bila teks penuh dipakai,
+ * tanggal justru terpotong ellipsis di baris yang sempit. Bila tanggal tidak
+ * bisa diambil, kembalikan kalimat penuh (baris tetap aman karena teks reset
+ * diberi weight + ellipsis dan "Sisa N%" softWrap=false).
+ *
+ * Penyimpangan dari peraja atas permintaan Bos (alpha.9, 11 Des 2026): di
+ * peraja teks reset yang panjang menjepit "Sisa N%" hingga melipat vertikal
+ * per karakter di tepi kanan kartu akun Monitor.
+ */
+internal fun shortWeeklyResetText(resetText: String): String {
+    val trimmed = resetText.trim()
+    if (trimmed.isEmpty()) return ""
+    val date = Regex("""(?:pada|on)\s+(.+)$""", RegexOption.IGNORE_CASE)
+        .find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    return if (date.isNotEmpty()) "Reset: $date" else "Reset $trimmed"
 }
 
 @Composable
