@@ -63,6 +63,12 @@ fun SettingsPage(
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
+    // Seksi "Ruang Kerja" (alpha.10): Profil Owner + Peserta dijangkau
+    // dari sini; false = halaman tim belum disiapkan (sembunyikan seksi).
+    showTeamSection: Boolean = false,
+    workspaceReady: Boolean = false,
+    onOpenOwner: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -214,6 +220,90 @@ fun SettingsPage(
                                             .padding(start = 5.dp)
                                             .size(15.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kartu Ruang Kerja (alpha.10): Profil Owner + Peserta (paket
+        // agent + Putar token) dijangkau dari Pengaturan; Unduhan juga
+        // dibuka dari sini. Tanpa SQL rerun — backend tidak berubah.
+        if (showTeamSection) {
+            item(key = "team_card", contentType = "team_card") {
+                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                    EditorialCard(
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = MuseColors.SurfaceWhite,
+                        borderColor = MuseColors.BorderSubtle
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Ruang Kerja",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MuseColors.TextPrimary
+                            )
+                            Text(
+                                text = if (workspaceReady) {
+                                    "Ruang Kerja terhubung — chat tim, tugas, " +
+                                        "dan paket agent dikelola dari sini."
+                                } else {
+                                    "Ruang Kerja belum dikonfigurasi — buka " +
+                                        "Profil Owner untuk mengisi Supabase " +
+                                        "dan memilih peserta."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MuseColors.TextSecondary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = onOpenOwner,
+                                    shape = CircleShape,
+                                    color = MuseColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.height(44.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Profil Owner",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = onOpenDownloads,
+                                    shape = CircleShape,
+                                    color = MuseColors.SurfaceSoft,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.height(44.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Unduhan",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MuseColors.TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

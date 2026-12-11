@@ -318,7 +318,17 @@ class MuseWebViewManager {
             }
 
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
+            val downloadId = manager.enqueue(request)
+            // Catat ke daftar Unduhan dalam aplikasi (alpha.10); ukuran dan
+            // status terkini dibaca lewat DownloadManager saat daftar dibuka.
+            DownloadHistory.record(
+                context,
+                name = fileName,
+                sizeBytes = 0L,
+                mime = mimeType,
+                uriString = null,
+                downloadManagerId = downloadId
+            )
             Toast.makeText(context, "Mengunduh $fileName", Toast.LENGTH_SHORT).show()
         }.onFailure {
             Toast.makeText(context, "Gagal memulai unduhan", Toast.LENGTH_SHORT).show()
@@ -1111,6 +1121,170 @@ class MuseWebViewManager {
     }
 }
 
+/** Satu berkas yang sudah diunduh dari muse.ai — dicatat agar tampil
+ *  di daftar "Unduhan" dalam aplikasi (alpha.10). URI MediaStore untuk
+ *  unduhan blob; ID DownloadManager untuk unduhan https biasa. */
+data class DownloadRecord(
+    val id: String,
+    val name: String,
+    val sizeBytes: Long,
+    val mime: String,
+    val finishedAtEpochMs: Long,
+    val uriString: String?,
+    val downloadManagerId: Long?
+) {
+    fun toJson(): JSONObject {
+        val root = JSONObject()
+            .put("id", id)
+            .put("name", name)
+            .put("sizeBytes", sizeBytes)
+            .put("mime", mime)
+            .put("finishedAtEpochMs", finishedAtEpochMs)
+            .put("downloadManagerId", downloadManagerId ?: -1L)
+        if (uriString != null) root.put("uriString", uriString)
+        return root
+    }
+
+    companion object {
+        fun fromJson(raw: JSONObject): DownloadRecord? = runCatching {
+            val id = raw.optString("id").trim()
+            val name = raw.optString("name").trim()
+            if (id.isBlank() || name.isBlank()) return@runCatching null
+            DownloadRecord(
+                id = id,
+                name = name,
+                sizeBytes = raw.optLong("sizeBytes", 0L).coerceAtLeast(0L),
+                mime = raw.optString("mime", ""),
+                finishedAtEpochMs = raw.optLong("finishedAtEpochMs", 0L),
+                uriString = raw.optString("uriString", "").takeIf { it.isNotBlank() },
+                downloadManagerId = raw.optLong("downloadManagerId", -1L)
+                    .takeIf { it >= 0L }
+            )
+        }.getOrNull()
+    }
+}
+
+/** Info unduhan DownloadManager saat ditanyakan (ukuran/status bisa
+ *  berubah selama mengunduh; null bila ID tidak ditemukan). */
+data class DmDownloadInfo(
+    val totalBytes: Long?,
+    val status: Int?,
+    val mime: String?
+)
+
+/** Riwayat unduhan aplikasi — SharedPreferences "rhtech_downloads"
+ *  (maks. 50 entri terbaru). Hanya mencatat metadata (nama, ukuran,
+ *  waktu, URI/ID unduhan); berkasnya sendiri tetap di folder Unduhan
+ *  perangkat. Menghapus dari daftar TIDAK menghapus berkasnya. */
+object DownloadHistory {
+    private const val PREFS = "rhtech_downloads"
+    private const val KEY = "records_json"
+    private const val MAX_RECORDS = 50
+
+    fun record(
+        context: Context,
+        name: String,
+        sizeBytes: Long,
+        mime: String,
+        uriString: String?,
+        downloadManagerId: Long?
+    ) {
+        val app = context.applicationContext
+        val current = list(app).toMutableList()
+        current.add(
+            0,
+            DownloadRecord(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                sizeBytes = sizeBytes.coerceAtLeast(0L),
+                mime = mime,
+                finishedAtEpochMs = System.currentTimeMillis(),
+                uriString = uriString,
+                downloadManagerId = downloadManagerId
+            )
+        )
+        save(app, current.take(MAX_RECORDS))
+    }
+
+    fun list(context: Context): List<DownloadRecord> {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null) ?: return emptyList()
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)
+                        ?.let { DownloadRecord.fromJson(it) }
+                        ?.let { add(it) }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun remove(context: Context, id: String) {
+        val app = context.applicationContext
+        save(app, list(app).filterNot { it.id == id })
+    }
+
+    fun clear(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY).apply()
+    }
+
+    private fun save(context: Context, records: List<DownloadRecord>) {
+        val array = org.json.JSONArray()
+        records.forEach { array.put(it.toJson()) }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, array.toString()).apply()
+    }
+
+    /** Tanya status unduhan DownloadManager (untuk ukuran/status terkini). */
+    fun queryDmInfo(context: Context, dmId: Long): DmDownloadInfo? {
+        val manager = context.applicationContext
+            .getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return null
+        val cursor = runCatching {
+            manager.query(DownloadManager.Query().setFilterById(dmId))
+        }.getOrNull() ?: return null
+        return cursor.use {
+            if (!it.moveToFirst()) return@use null
+            val totalIdx = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val statusIdx = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val mimeIdx = it.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
+            DmDownloadInfo(
+                totalBytes = if (totalIdx >= 0) it.getLong(totalIdx).takeIf { v -> v > 0 } else null,
+                status = if (statusIdx >= 0) it.getInt(statusIdx) else null,
+                mime = if (mimeIdx >= 0) it.getString(mimeIdx) else null
+            )
+        }
+    }
+
+    /** Buka berkas dengan aplikasi yang sesuai. Mengembalikan false bila
+     *  berkas belum bisa dibuka (mis. unduhan DownloadManager belum selesai). */
+    fun openRecord(context: Context, record: DownloadRecord): Boolean {
+        val uri: Uri? = record.uriString?.let { Uri.parse(it) }
+            ?: record.downloadManagerId?.let { dmId ->
+                val manager = context.applicationContext
+                    .getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+                    ?: return@let null
+                runCatching { manager.getUriForDownloadedFile(dmId) }.getOrNull()
+            }
+        if (uri == null) return false
+        val mime = record.mime.ifBlank {
+            record.downloadManagerId?.let { queryDmInfo(context, it)?.mime }.orEmpty()
+        }.ifBlank { "*/*" }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+}
+
 private fun blobFetchScript(url: String, name: String, mime: String?): String {
     val safeUrl = org.json.JSONObject.quote(url)
     val safeName = org.json.JSONObject.quote(name)
@@ -1188,6 +1362,8 @@ private class DownloadBridge(private val context: Context) {
         val uri: Uri?,
         val file: File?,
         val expected: Long,
+        val name: String,
+        val mime: String,
         var written: Long = 0L
     )
 
@@ -1216,7 +1392,7 @@ private class DownloadBridge(private val context: Context) {
                 ) ?: error("Tidak dapat membuat berkas")
                 val stream = context.contentResolver.openOutputStream(uri)
                     ?: error("Tidak dapat membuka berkas")
-                active[id] = Active(stream, uri, null, size)
+                active[id] = Active(stream, uri, null, size, name = name, mime = mime)
             } else {
                 @Suppress("DEPRECATION")
                 val directory = Environment.getExternalStoragePublicDirectory(
@@ -1224,7 +1400,7 @@ private class DownloadBridge(private val context: Context) {
                 )
                 directory.mkdirs()
                 val file = uniqueFile(directory, name)
-                active[id] = Active(FileOutputStream(file), null, file, size)
+                active[id] = Active(FileOutputStream(file), null, file, size, name = name, mime = mime)
             }
         }.onFailure { toast("Unduhan tidak dapat dimulai") }
     }
@@ -1253,6 +1429,15 @@ private class DownloadBridge(private val context: Context) {
                 }
                 context.contentResolver.update(item.uri, values, null, null)
             }
+            // Catat ke daftar Unduhan dalam aplikasi (alpha.10).
+            DownloadHistory.record(
+                context,
+                name = item.name,
+                sizeBytes = item.written.takeIf { it > 0 } ?: item.expected,
+                mime = item.mime,
+                uriString = item.uri?.toString(),
+                downloadManagerId = null
+            )
             toast("Unduhan tersimpan")
         }.onFailure {
             discard(item)

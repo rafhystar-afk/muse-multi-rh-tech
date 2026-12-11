@@ -66,6 +66,9 @@ fun WebViewWorkspaceScreen(
     onSyncUsage: (WebView) -> Unit,
     onWebAction: (String) -> Unit,
     onWebViewDetached: (String) -> Unit = {},
+    // Label tombol kembali (alpha.10): "Kembali ke Ruang Kerja" bila
+    // dibuka dari tab Ruang Kerja, "Kembali ke Home" bila dari Beranda.
+    backLabel: String = "Kembali ke Home",
     modifier: Modifier = Modifier
 ) {
     var loadProgress by remember(activeAccount.id) { mutableIntStateOf(0) }
@@ -121,7 +124,7 @@ fun WebViewWorkspaceScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Home,
-                        contentDescription = "Kembali ke Home",
+                        contentDescription = backLabel,
                         tint = MuseColors.WorkspaceTextPrimary,
                         modifier = Modifier.size(20.dp)
                     )

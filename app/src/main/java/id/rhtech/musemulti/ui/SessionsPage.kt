@@ -31,11 +31,11 @@ fun SessionsPage(
     warmAccountIds: Set<String>,
     cookieAccountIds: Set<String>,
     onRefreshTelemetry: () -> Unit,
-    onAddAccountClick: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onResetSession: (MuseAccount) -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val warmAccounts = remember(accounts, warmAccountIds) {
@@ -54,7 +54,7 @@ fun SessionsPage(
             LightPageHeader(
                 title = "Sesi & RAM",
                 onRefresh = onRefreshTelemetry,
-                onAddClick = onAddAccountClick
+                onSettingsClick = onOpenSettings
             )
         }
 

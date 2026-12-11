@@ -1,5 +1,6 @@
 package id.rhtech.musemulti.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,6 +96,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import id.rhtech.musemulti.AppUpdateInfo
 import id.rhtech.musemulti.R
+import id.rhtech.musemulti.TeamStore
+import id.rhtech.musemulti.WorkspaceRecord
+import id.rhtech.musemulti.palette
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,7 +141,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.9",
+    installedVersion: String = "3.0.0-alpha.10",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -152,6 +158,17 @@ fun AccountSwitcherScreen(
     onStartUpdateDownload: () -> Unit = {},
     onToggleCardSound: (Boolean) -> Unit = {},
     onToggleBackgroundMonitor: (Boolean) -> Unit = {},
+    // --- Halaman tim (alpha.10): Ruang Kerja + Tugas diaktifkan kembali
+    // dari kode dorman TeamScreens.kt; null = belum disiapkan di MainActivity.
+    // onOpenWorkspaceAccount: buka akun dari Ruang Kerja (kembali ke tab
+    // Ruang Kerja, bukan Beranda — lihat MainActivity.openAccount).
+    onOpenWorkspaceAccount: (MuseAccount) -> Unit = onOpenAccount,
+    teamStore: TeamStore? = null,
+    workspaceConfig: WorkspaceRecord? = null,
+    onWorkspaceConfigChange: (WorkspaceRecord) -> Unit = {},
+    onWorkspaceAccountsChange: (List<MuseAccount>) -> Unit = {},
+    pendingCreateTask: String? = null,
+    onPendingCreateConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var inspectingAccountId by remember { mutableStateOf<String?>(null) }
@@ -159,6 +176,21 @@ fun AccountSwitcherScreen(
     var avatarEditingAccountId by remember { mutableStateOf<String?>(null) }
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
+    // Overlay halaman tim (alpha.10): Profil Owner, Peserta, Unduhan —
+    // dirender di atas nav agar menutup seluruh layar.
+    var showOwner by remember { mutableStateOf(false) }
+    var showParticipants by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
+
+    // Tombol back sistem menutup overlay dulu (paling atas dulu),
+    // bukan keluar aplikasi.
+    BackHandler(enabled = showOwner || showParticipants || showDownloads) {
+        when {
+            showDownloads -> showDownloads = false
+            showParticipants -> showParticipants = false
+            showOwner -> showOwner = false
+        }
+    }
 
     val inspectingAccount = remember(accounts, inspectingAccountId) {
         accounts.firstOrNull { it.id == inspectingAccountId }
@@ -187,6 +219,7 @@ fun AccountSwitcherScreen(
                         onInspectAccount = { inspectingAccountId = it.id },
                         onOpenAccount = onOpenAccount,
                         onAddAccountClick = onAddAccountClick,
+                        onOpenSettings = { onHomeTabSelected(HomeTab.SETTINGS) },
                         onEditAvatar = { avatarEditingAccountId = it.id }
                     )
 
@@ -196,9 +229,9 @@ fun AccountSwitcherScreen(
                         dailyActivity = dailyActivity,
                         warmAccountIds = warmAccountIds,
                         onRefreshTelemetry = onRefreshTelemetry,
-                        onAddAccountClick = onAddAccountClick,
                         onOpenAccount = onOpenAccount,
-                        onSyncAccountQuota = onSyncAccountQuota
+                        onSyncAccountQuota = onSyncAccountQuota,
+                        onOpenSettings = { onHomeTabSelected(HomeTab.SETTINGS) }
                     )
 
                     HomeTab.SESSIONS -> SessionsPage(
@@ -207,11 +240,11 @@ fun AccountSwitcherScreen(
                         warmAccountIds = warmAccountIds,
                         cookieAccountIds = cookieAccountIds,
                         onRefreshTelemetry = onRefreshTelemetry,
-                        onAddAccountClick = onAddAccountClick,
                         onOpenAccount = onOpenAccount,
                         onCloseWarmTab = onCloseWarmTab,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
-                        onResetSession = { resettingAccount = it }
+                        onResetSession = { resettingAccount = it },
+                        onOpenSettings = { onHomeTabSelected(HomeTab.SETTINGS) }
                     )
 
                     HomeTab.SETTINGS -> SettingsPage(
@@ -227,12 +260,48 @@ fun AccountSwitcherScreen(
                         onOpenUpdateDialog = onOpenUpdateDialog,
                         onToggleCardSound = onToggleCardSound,
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
-                        onCloseAllWarmTabs = onCloseAllWarmTabs
+                        onCloseAllWarmTabs = onCloseAllWarmTabs,
+                        // Seksi "Ruang Kerja" di Pengaturan (alpha.10).
+                        showTeamSection = teamStore != null,
+                        workspaceReady = workspaceConfig?.ready == true,
+                        onOpenOwner = { showOwner = true },
+                        onOpenDownloads = { showDownloads = true }
                     )
 
-                    // Nilai dorman tim (BERANDA/WORKSPACE/TASKS): tidak pernah
-                    // dipilih di UI alpha.7 — cabang ini hanya agar `when`
-                    // exhaustive; lihat HomeTab di Models.kt.
+                    // Halaman tim (alpha.10, diaktifkan dari kode dorman):
+                    // dibungkus Box dengan latar canvas tim + padding bawah
+                    // 112dp agar konten (termasuk composer chat) tidak
+                    // tertutup bilah bawah — konvensi yang sama dipakai
+                    // halaman peraja (contentPadding bottom 112dp).
+                    HomeTab.WORKSPACE -> TeamScreenScaffold {
+                        if (teamStore != null && workspaceConfig != null) {
+                            WorkspaceScreen(
+                                dark = false,
+                                store = teamStore,
+                                config = workspaceConfig,
+                                accounts = accounts,
+                                onOpenOwner = { showOwner = true },
+                                onOpenAccount = onOpenWorkspaceAccount
+                            )
+                        }
+                    }
+
+                    HomeTab.TASKS -> TeamScreenScaffold {
+                        if (teamStore != null && workspaceConfig != null) {
+                            TasksScreen(
+                                dark = false,
+                                store = teamStore,
+                                config = workspaceConfig,
+                                accounts = accounts,
+                                pendingCreateTask = pendingCreateTask,
+                                onPendingCreateConsumed = onPendingCreateConsumed,
+                                onOpenOwner = { showOwner = true }
+                            )
+                        }
+                    }
+
+                    // BERANDA: alias lama ACCOUNTS di Models.kt — tidak
+                    // pernah dipilih di UI alpha.10.
                     else -> Unit
                 }
             }
@@ -243,9 +312,57 @@ fun AccountSwitcherScreen(
                 totalUnread = totalUnread,
                 hasUpdateAvailable = availableUpdate != null,
                 onTabSelected = onHomeTabSelected,
-                onAddClick = onAddAccountClick,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            // Overlay halaman tim (alpha.10): digambar TERAKHIR di dalam
+            // Box agar menutup seluruh layar termasuk bilah bawah;
+            // kembali dengan tombol back di layar masing-masing.
+            if (showOwner && teamStore != null && workspaceConfig != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette(false).canvas)
+                ) {
+                    OwnerScreen(
+                        dark = false,
+                        store = teamStore,
+                        accounts = accounts,
+                        config = workspaceConfig,
+                        onBack = { showOwner = false },
+                        onSaveConfig = onWorkspaceConfigChange,
+                        onAccountsChange = onWorkspaceAccountsChange,
+                        onOpenParticipants = { showParticipants = true },
+                        onDarkChange = {},
+                        onOpenSettings = { showOwner = false }
+                    )
+                }
+            }
+            if (showParticipants && teamStore != null && workspaceConfig != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette(false).canvas)
+                ) {
+                    ParticipantsScreen(
+                        dark = false,
+                        store = teamStore,
+                        accounts = accounts,
+                        config = workspaceConfig,
+                        onBack = { showParticipants = false },
+                        onAccountsChange = onWorkspaceAccountsChange
+                    )
+                }
+            }
+            if (showDownloads) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MuseColors.CanvasBg)
+                ) {
+                    DownloadsScreen(onBack = { showDownloads = false })
+                }
+            }
         }
     }
 
@@ -356,6 +473,7 @@ private fun AccountsPage(
     onInspectAccount: (MuseAccount) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
+    onOpenSettings: () -> Unit,
     onEditAvatar: (MuseAccount) -> Unit
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
@@ -462,17 +580,20 @@ private fun AccountsPage(
                                 )
                             }
                         }
+                        // Alpha.10: tombol "+" diganti gerigi Pengaturan
+                        // (perintah Bos 12 Des 2026); Tambah Akun pindah
+                        // ke pil "Tambah" di bar filter di bawah.
                         Surface(
-                            onClick = onAddAccountClick,
+                            onClick = onOpenSettings,
                             shape = CircleShape,
                             color = MuseColors.SurfaceWhite,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
                             Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Tambah akun",
-                                    tint = MuseColors.Accent,
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Pengaturan",
+                                    tint = MuseColors.TextPrimary,
                                     modifier = Modifier.size(21.dp)
                                 )
                             }
@@ -538,7 +659,10 @@ private fun AccountsPage(
             }
         }
 
-        // Compact filter bar
+        // Compact filter bar (alpha.10): pil "Baru" diganti tombol
+        // "Tambah" yang membuka lembar Tambah Akun yang sama. Filter
+        // "Baru" dihapus dari UI; enum AccountFilter.NEW tetap ada di
+        // Models.kt (tidak dipakai lagi di halaman ini).
         item(key = "filter_bar", contentType = "filter") {
             Row(
                 modifier = Modifier
@@ -546,7 +670,7 @@ private fun AccountsPage(
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AccountFilter.entries.forEach { filter ->
+                listOf(AccountFilter.ALL, AccountFilter.ACTIVE).forEach { filter ->
                     val selected = filter == selectedFilter
                     val count = when (filter) {
                         AccountFilter.ALL -> accounts.size
@@ -568,6 +692,35 @@ private fun AccountsPage(
                                 text = "${filter.label} ($count)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) Color.White else MuseColors.TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    onClick = onAddAccountClick,
+                    shape = CircleShape,
+                    color = MuseColors.Accent,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.height(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Tambah",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
                                 maxLines = 1
                             )
                         }
@@ -1558,12 +1711,32 @@ internal fun DotMatrixIndicator(
 }
 
 @Composable
+/** Pembungkus halaman tim (Ruang Kerja/Tugas, alpha.10): latar canvas
+ *  tim + padding bawah 112dp agar konten (termasuk composer chat) tidak
+ *  tertutup bilah bawah — konvensi yang sama dipakai halaman peraja. */
+@Composable
+private fun TeamScreenScaffold(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette(false).canvas)
+            .padding(bottom = 112.dp)
+    ) {
+        content()
+    }
+}
+
+/** Bilah bawah alpha.10 (PENYIMPANGAN disengaja dari nav peraja, atas
+ *  perintah Bos 12 Des 2026): 5 tab sama rata TANPA tombol "+" tengah —
+ *  Beranda, Monitor, Ruang Kerja, Sesi, Tugas. Pengaturan pindah ke
+ *  ikon gerigi di header (lihat LightPageHeader). Label selalu satu
+ *  baris (maxLines=1, softWrap=false) — pelajaran dari bug "Sisa N%"
+ *  alpha.9: teks yang melipat merusak tata letak di layar 360dp. */
 private fun EditorialBottomNavBar(
     selectedTab: HomeTab,
     totalUnread: Int,
     hasUpdateAvailable: Boolean,
     onTabSelected: (HomeTab) -> Unit,
-    onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1583,7 +1756,7 @@ private fun EditorialBottomNavBar(
         ) {
             BottomNavIconItem(
                 icon = Icons.Rounded.Home,
-                label = "Akun",
+                label = "Beranda",
                 selected = selectedTab == HomeTab.ACCOUNTS,
                 badgeCount = totalUnread,
                 onClick = { onTabSelected(HomeTab.ACCOUNTS) }
@@ -1594,25 +1767,12 @@ private fun EditorialBottomNavBar(
                 selected = selectedTab == HomeTab.MONITOR,
                 onClick = { onTabSelected(HomeTab.MONITOR) }
             )
-
-            Surface(
-                onClick = onAddClick,
-                shape = CircleShape,
-                color = MuseColors.Accent,
-                modifier = Modifier
-                    .width(64.dp)
-                    .height(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Tambah Akun",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
+            BottomNavIconItem(
+                icon = Icons.Rounded.ChatBubbleOutline,
+                label = "Ruang Kerja",
+                selected = selectedTab == HomeTab.WORKSPACE,
+                onClick = { onTabSelected(HomeTab.WORKSPACE) }
+            )
             BottomNavIconItem(
                 icon = Icons.Rounded.Memory,
                 label = "Sesi",
@@ -1620,11 +1780,11 @@ private fun EditorialBottomNavBar(
                 onClick = { onTabSelected(HomeTab.SESSIONS) }
             )
             BottomNavIconItem(
-                icon = Icons.Rounded.Settings,
-                label = "Pengaturan",
-                selected = selectedTab == HomeTab.SETTINGS,
+                icon = Icons.Rounded.TaskAlt,
+                label = "Tugas",
+                selected = selectedTab == HomeTab.TASKS,
                 badgeCount = if (hasUpdateAvailable) 1 else 0,
-                onClick = { onTabSelected(HomeTab.SETTINGS) }
+                onClick = { onTabSelected(HomeTab.TASKS) }
             )
         }
     }
@@ -1639,52 +1799,60 @@ private fun BottomNavIconItem(
     onClick: () -> Unit
 ) {
     val tint = if (selected) MuseColors.NavIconActive else MuseColors.NavIconInactive
-    Box(
+    Column(
         modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Box {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = tint,
-                    modifier = Modifier.size(22.dp)
-                )
-                if (badgeCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 4.dp, y = (-2).dp)
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(MuseColors.StatusDanger)
-                    )
-                }
-            }
-            if (selected) {
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
+            if (badgeCount > 0) {
                 Box(
                     modifier = Modifier
-                        .size(4.dp)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-2).dp)
+                        .size(9.dp)
                         .clip(CircleShape)
-                        .background(MuseColors.Accent)
+                        .background(MuseColors.StatusDanger)
                 )
             }
         }
+        // Label selalu satu baris, tidak pernah melipat (alpha.9).
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = tint,
+            maxLines = 1,
+            softWrap = false
+        )
+        // Titik penanda tab aktif; placeholder transparan bila tidak
+        // aktif agar tinggi semua item tetap sama.
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) MuseColors.Accent else Color.Transparent
+                )
+        )
     }
 }
 
+/** Header halaman Monitor/Sesi (alpha.10): tombol "+" diganti gerigi
+ *  Pengaturan, sama seperti header Beranda — perintah Bos 12 Des 2026. */
 @Composable
 internal fun LightPageHeader(
     title: String,
     onRefresh: () -> Unit,
-    onAddClick: () -> Unit
+    onSettingsClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1719,7 +1887,7 @@ internal fun LightPageHeader(
                 }
             }
             Surface(
-                onClick = onAddClick,
+                onClick = onSettingsClick,
                 shape = CircleShape,
                 color = MuseColors.SurfaceWhite,
                 border = BorderStroke(1.dp, MuseColors.BorderSubtle)
@@ -1729,9 +1897,9 @@ internal fun LightPageHeader(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Tambah akun",
-                        tint = MuseColors.Accent,
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = MuseColors.TextPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }

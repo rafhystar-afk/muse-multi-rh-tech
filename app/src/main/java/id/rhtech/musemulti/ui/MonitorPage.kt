@@ -48,9 +48,9 @@ fun MonitorPage(
     dailyActivity: List<DailyActivityPoint>,
     warmAccountIds: Set<String>,
     onRefreshTelemetry: () -> Unit,
-    onAddAccountClick: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val weekTotal = remember(dailyActivity) { dailyActivity.sumOf { it.count } }
@@ -66,7 +66,7 @@ fun MonitorPage(
             LightPageHeader(
                 title = "Monitor",
                 onRefresh = onRefreshTelemetry,
-                onAddClick = onAddAccountClick
+                onSettingsClick = onOpenSettings
             )
         }
 

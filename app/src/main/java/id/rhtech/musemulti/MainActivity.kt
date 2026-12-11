@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.9")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.10")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -117,6 +117,13 @@ class MainActivity : ComponentActivity() {
     private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
 
+    // --- Halaman tim (alpha.10): Ruang Kerja + Tugas diaktifkan kembali
+    // dari kode dorman (TeamStore/TeamScreens/WorkspaceApi, port alpha.6).
+    private lateinit var teamStore: TeamStore
+    private var workspaceConfig by mutableStateOf(WorkspaceRecord())
+    private var workspaceReturn by mutableStateOf(HomeTab.BERANDA)
+    private var pendingCreateTask by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -125,6 +132,11 @@ class MainActivity : ComponentActivity() {
 
         accountRepository = AccountRepository(this)
         telemetryCollector = TelemetryCollector(this)
+        // Halaman tim (alpha.10): muat konfigurasi Ruang Kerja; migrasi
+        // preferensi lama sekali saja (alpha.6, lihat TeamStore).
+        teamStore = TeamStore(this)
+        teamStore.migrateLegacyAppPrefs()
+        workspaceConfig = teamStore.workspace()
         backgroundWebViewHost = object : FrameLayout(this) {
             override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
         }.apply {
@@ -191,6 +203,9 @@ class MainActivity : ComponentActivity() {
                         onFilterSelected = { selectedFilter = it },
                         onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
                         onOpenAccount = { target -> openAccount(target) },
+                        onOpenWorkspaceAccount = { target ->
+                            openAccount(target, fromWorkspace = true)
+                        },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onPickAvatarPhoto = { target ->
@@ -251,7 +266,20 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 webViewManager.resumeAllWarmWebViews()
                             }
-                        }
+                        },
+                        // Halaman tim (alpha.10).
+                        teamStore = teamStore,
+                        workspaceConfig = workspaceConfig,
+                        onWorkspaceConfigChange = { next ->
+                            workspaceConfig = next
+                            teamStore.saveWorkspace(next)
+                        },
+                        onWorkspaceAccountsChange = { next ->
+                            accounts = next
+                            accountRepository.saveAccounts(next)
+                        },
+                        pendingCreateTask = pendingCreateTask,
+                        onPendingCreateConsumed = { pendingCreateTask = null }
                     )
 
                     if (showAddSheet) {
@@ -324,6 +352,11 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onBackToAccounts = { returnToHome() },
+                        backLabel = if (workspaceReturn == HomeTab.WORKSPACE) {
+                            "Kembali ke Ruang Kerja"
+                        } else {
+                            "Kembali ke Home"
+                        },
                         onSwitchAccount = { nextAccount -> openAccount(nextAccount) },
                         onSyncUsage = { webView ->
                             webViewManager.scanUsageNow(webView)
@@ -451,6 +484,9 @@ class MainActivity : ComponentActivity() {
         }
         // Keep warm WebViews running while inside the app so incoming messages trigger in-app badges
         activeAccountId = null
+        // Kembali ke tab asal (alpha.10), lalu reset ke Beranda.
+        selectedHomeTab = workspaceReturn
+        workspaceReturn = HomeTab.BERANDA
         refreshTelemetry(probeNetwork = true, checkCookies = true)
     }
 
@@ -474,7 +510,10 @@ class MainActivity : ComponentActivity() {
         accountRepository.saveAccounts(updated)
     }
 
-    private fun openAccount(account: MuseAccount) {
+    private fun openAccount(account: MuseAccount, fromWorkspace: Boolean = false) {
+        // Kembali dari WebView ke tab asal (alpha.10): dari Ruang Kerja
+        // kembali ke tab Ruang Kerja, dari tempat lain ke Beranda.
+        workspaceReturn = if (fromWorkspace) HomeTab.WORKSPACE else HomeTab.BERANDA
         if (activeAccountId != null && activeAccountId != account.id) {
             flushActiveSessionDuration()
         }
