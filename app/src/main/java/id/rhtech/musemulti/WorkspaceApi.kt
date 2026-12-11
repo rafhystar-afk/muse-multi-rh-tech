@@ -539,6 +539,39 @@ object WorkspaceApi {
         return ageMs in 0..(withinMinutes * 60_000L)
     }
 
+    /** Pesan Ruang Kerja per hari selama N hari terakhir (berakhir hari
+     *  ini), dari created_at pesan yang berhasil dibaca snapshot.
+     *  Mengembalikan daftar (inisialHari, jumlah) urut kronologis; inisial
+     *  memakai nama hari Indonesia (M/S/S/R/K/J/S). Bila tidak ada pesan,
+     *  semua jumlah 0 — pemanggil menampilkan "belum ada data", bukan
+     *  mengarang batang. */
+    fun messagesPerDay(
+        messages: List<MessageRecord>,
+        days: Int = 7
+    ): List<Pair<String, Int>> {
+        val calendar = java.util.Calendar.getInstance()
+        val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val labelFormat = SimpleDateFormat("E", Locale("id", "ID"))
+        val keys = ArrayList<String>()
+        val labels = ArrayList<String>()
+        for (offset in days - 1 downTo 0) {
+            calendar.time = java.util.Date()
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            keys.add(dayFormat.format(calendar.time))
+            labels.add(
+                labelFormat.format(calendar.time).take(1).uppercase(Locale("id", "ID"))
+            )
+        }
+        val counts = IntArray(days)
+        for (message in messages) {
+            val parsed = parseIso(message.createdAt) ?: continue
+            val key = dayFormat.format(parsed)
+            val index = keys.indexOf(key)
+            if (index >= 0) counts[index]++
+        }
+        return labels.zip(counts.toList())
+    }
+
     /** Teks relatif untuk last_active_at, mis. "baru saja", "5 mnt lalu",
      *  "2 jam lalu", atau tanggal bila sudah lebih dari sehari. */
     fun lastActiveText(iso: String): String {

@@ -30,7 +30,13 @@ data class AccountRecord(
     val workspaceEnabled: Boolean = false,
     val workspaceMemberId: String = "",
     val workspaceRole: String = "Agent",
-    val agentSetupStatus: String = "NOT_PREPARED"
+    val agentSetupStatus: String = "NOT_PREPARED",
+    /** Kuota mingguan muse.ai (persen terpakai) dari probe WebView akun
+     *  yang sudah dibuka. -1 = belum pernah diukur; JANGAN diisi angka
+     *  lain tanpa hasil probe nyata. */
+    val weeklyQuotaPercent: Int = -1,
+    val quotaResetText: String = "",
+    val quotaMeasuredAtEpochMs: Long = 0L
 ) {
     val initials: String
         get() = avatarText.trim().take(2).uppercase(Locale.ROOT).ifEmpty {
@@ -139,7 +145,10 @@ class LocalStore(context: Context) {
                     workspaceEnabled = item.optBoolean("workspaceEnabled", false),
                     workspaceMemberId = item.optString("workspaceMemberId", ""),
                     workspaceRole = item.optString("workspaceRole", "Agent"),
-                    agentSetupStatus = item.optString("agentSetupStatus", "NOT_PREPARED")
+                    agentSetupStatus = item.optString("agentSetupStatus", "NOT_PREPARED"),
+                    weeklyQuotaPercent = item.optInt("weeklyQuotaPercent", -1),
+                    quotaResetText = item.optString("quotaResetText", ""),
+                    quotaMeasuredAtEpochMs = item.optLong("quotaMeasuredAtEpochMs", 0L)
                 )
             }
         }.getOrDefault(emptyList())
@@ -172,6 +181,9 @@ class LocalStore(context: Context) {
             item.put("workspaceMemberId", account.workspaceMemberId)
             item.put("workspaceRole", account.workspaceRole)
             item.put("agentSetupStatus", account.agentSetupStatus)
+            item.put("weeklyQuotaPercent", account.weeklyQuotaPercent)
+            item.put("quotaResetText", account.quotaResetText)
+            item.put("quotaMeasuredAtEpochMs", account.quotaMeasuredAtEpochMs)
             output.put(item)
         }
         accountPrefs.edit().putString(ACCOUNTS_KEY, output.toString()).apply()

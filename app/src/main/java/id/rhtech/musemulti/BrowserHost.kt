@@ -7,6 +7,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.CookieManager
@@ -15,6 +17,7 @@ import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -30,8 +33,47 @@ import java.util.concurrent.ConcurrentHashMap
 object BrowserHost {
     private val views = mutableMapOf<String, WebView>()
 
+    /** Dipanggil saat probe kuota di WebView sebuah akun menemukan angka
+     *  kuota mingguan yang baru: (accountId, persenTerpakai, teksReset). */
+    var onQuota: ((String, Int, String) -> Unit)? = null
+    private val lastQuotaReported = mutableMapOf<String, Int>()
+
     val multiProfileSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    /** ID akun yang WebView-nya sedang hangat (ada di memori). */
+    fun warmIds(): Set<String> = views.keys.toSet()
+
+    /** Membebaskan WebView akun dari memori TANPA menghapus profil,
+     *  cookie, atau sesi loginnya. Dibuka lagi nanti tanpa login ulang. */
+    fun release(accountId: String) {
+        views.remove(accountId)?.let { view ->
+            runCatching { view.stopLoading() }
+            runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+            runCatching { view.destroy() }
+        }
+    }
+
+    /** Mereset sesi akun: WebView dihancurkan, cookie + storage profil
+     *  akun itu dihapus, dan profilnya dihapus. Tanpa multi-profile,
+     *  cookie/storage WebView bersama ikut terhapus (berlaku semua akun). */
+    fun resetSession(accountId: String) {
+        release(accountId)
+        if (multiProfileSupported) {
+            val store = ProfileStore.getInstance()
+            val profile = runCatching { store.getProfile(accountId) }.getOrNull()
+            if (profile != null) {
+                profile.cookieManager.removeAllCookies(null)
+                profile.cookieManager.flush()
+                profile.webStorage.deleteAllData()
+                runCatching { store.deleteProfile(accountId) }
+            }
+        } else {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun viewFor(context: Context, account: AccountRecord): WebView {
@@ -59,6 +101,7 @@ object BrowserHost {
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             addJavascriptInterface(downloads, "RhTechDownloads")
+            addJavascriptInterface(QuotaBridge(account.id), "RhTechQuota")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -71,7 +114,13 @@ object BrowserHost {
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
-                    if (isMuseOrigin(url)) view.evaluateJavascript(BLOB_HOOK, null)
+                    if (isMuseOrigin(url)) {
+                        view.evaluateJavascript(BLOB_HOOK, null)
+                        // Probe kuota: hanya membaca tampilan kuota yang
+                        // sudah ditampilkan halaman muse.ai di WebView
+                        // akun ini sendiri; tidak ada panggilan jaringan.
+                        view.evaluateJavascript(QUOTA_PROBE_JS, null)
+                    }
                 }
             }
             setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -110,13 +159,8 @@ object BrowserHost {
     }
 
     fun forget(accountId: String) {
-        views.remove(accountId)?.let { view ->
-            runCatching { view.stopLoading() }
-            runCatching { view.destroy() }
-        }
-        if (multiProfileSupported) {
-            runCatching { ProfileStore.getInstance().deleteProfile(accountId) }
-        }
+        lastQuotaReported.remove(accountId)
+        resetSession(accountId)
     }
 
     private fun isMuseOrigin(url: String?): Boolean {
@@ -127,6 +171,59 @@ object BrowserHost {
     private fun toast(context: Context, text: String) {
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
+
+    /** Menerima hasil probe kuota dari halaman muse.ai di WebView akun.
+     *  Hanya diteruskan bila angkanya berubah dari laporan terakhir. */
+    private class QuotaBridge(private val accountId: String) {
+        @JavascriptInterface
+        fun report(percent: Int, resetText: String) {
+            val pct = percent.coerceIn(0, 100)
+            if (lastQuotaReported[accountId] == pct) return
+            lastQuotaReported[accountId] = pct
+            val callback = onQuota ?: return
+            Handler(Looper.getMainLooper()).post {
+                callback(accountId, pct, resetText)
+            }
+        }
+    }
+
+    /** Membaca angka kuota mingguan dari teks yang sudah tampil di halaman
+     *  muse.ai (bagian Usage), dengan cara yang sama seperti aplikasi lama:
+     *  potong teks dari baris "Usage" sampai "Additional tokens", lalu ambil
+     *  "N% used" pertama di potongan itu. Mengembalikan null (tidak
+     *  memanggil report) bila halaman tidak menampilkan kuota — akun yang
+     *  belum login atau halamannya berubah tetap "belum diukur". */
+    private const val QUOTA_PROBE_JS = """
+        (function() {
+          try {
+            if (!location.hostname || location.hostname.indexOf('muse.ai') === -1) return;
+            var body = document.body;
+            if (!body) return;
+            var rawText = body.innerText || '';
+            if (!rawText || (rawText.indexOf('% used') === -1 && rawText.indexOf('Weekly limit') === -1)) return;
+            var lines = rawText.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean);
+            var usageIdx = -1;
+            for (var i = 0; i < lines.length; i++) {
+              if (/^usage$/i.test(lines[i])) { usageIdx = i; break; }
+            }
+            var slice = usageIdx >= 0 ? lines.slice(usageIdx + 1, usageIdx + 24) : lines;
+            var endIdx = slice.length;
+            for (var j = 0; j < slice.length; j++) {
+              if (/^(language|appearance|meta account|redeem invite code)$/i.test(slice[j])) { endIdx = j; break; }
+            }
+            var block = slice.slice(0, endIdx);
+            var addIdx = -1;
+            for (var k = 0; k < block.length; k++) {
+              if (/additional\s+tokens/i.test(block[k])) { addIdx = k; break; }
+            }
+            var weeklyText = (addIdx >= 0 ? block.slice(0, addIdx) : block).join('\n');
+            var m = weeklyText.match(/(\d{1,3})\s*%\s*used/i);
+            if (!m) return;
+            var r = weeklyText.match(/weekly\s+limit\s+resets?(?:\s+on)?\s+([^\n]+)/i);
+            window.RhTechQuota.report(parseInt(m[1], 10), r ? r[1].trim() : '');
+          } catch (e) {}
+        })();
+    """
 
     private fun blobFetchScript(url: String, name: String, mime: String?): String {
         val safeUrl = org.json.JSONObject.quote(url)

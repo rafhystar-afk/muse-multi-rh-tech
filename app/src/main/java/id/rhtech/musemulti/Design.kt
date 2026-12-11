@@ -125,9 +125,13 @@ fun RhTheme(dark: Boolean, content: @Composable () -> Unit) {
     )
 }
 
+/** Header minimal sesuai mockup: logo 42dp, judul besar = nama halaman,
+ *  subtitle kecil di bawahnya, tombol refresh & tema 38dp, tanpa baris
+ *  LIVE. Hanya halaman Akun yang berjudul "MULTI MUSE.AI". */
 @Composable
 fun AppHeader(
     dark: Boolean,
+    title: String,
     subtitle: String,
     onToggleTheme: () -> Unit,
     onRefresh: (() -> Unit)? = null
@@ -151,13 +155,15 @@ fun AppHeader(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "MULTI MUSE.AI",
+                title,
                 color = colors.ink,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 1
             )
-            Text(subtitle, color = colors.muted, fontSize = 12.sp, maxLines = 1)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = colors.muted, fontSize = 12.sp, maxLines = 1)
+            }
         }
         if (onRefresh != null) {
             RoundIconButton(dark, "Muat ulang", onRefresh) {
