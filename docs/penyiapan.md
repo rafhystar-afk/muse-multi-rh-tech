@@ -81,11 +81,34 @@ Menjalankan ulang SQL penyiapan terbaru menambah tabel dan fungsi
 pilihan tanpa menghapus data dan tanpa mengaktifkan ulang
 bootstrap.
 
-## 9. Pasang alpha.14 (uninstall terakhir)
+## 9. Berbagi file Drive (alpha.15)
 
-APK alpha.14 memakai keystore debug tetap yang baru, sedangkan kunci
-alpha.13 sudah hilang bersama runner CI. Karena itu alpha.14 tidak
-dapat dipasang menimpa alpha.12/alpha.13: uninstall aplikasi lama
-dulu, pasang alpha.14, lalu isi ulang Profil Owner, daftar ulang
-perangkat, dan tambah/login agent. Mulai alpha.15, update memakai
-keystore yang sama sehingga dapat dipasang menimpa tanpa uninstall.
+Profil Owner punya kolom opsional **Tautan Folder Drive**. Tempel
+tautan folder Drive bersama (format
+`https://drive.google.com/drive/folders/<id folder>`); aplikasi
+menyimpan tautan itu terenkripsi di perangkat. Tombol **Uji folder**
+membuka tautan untuk memastikan folder bisa dibuka. Tanpa tautan
+tersimpan, tombol lampiran (+) di Ruang Kerja nonaktif dengan
+petunjuk singkat, dan Ruang Kerja tetap berjalan teks saja.
+
+Alur v1 (jujur, tanpa OAuth Drive di aplikasi): ketuk tombol
+lampiran, buka folder Drive, unggah berkas lewat aplikasi Drive,
+salin tautan berkas, tempel tautan beserta nama dan ukuran, lalu
+kirim. Berkas muncul sebagai kartu file di chat (nama, ukuran,
+pengirim, tombol **Buka / Unduh** ke tautan Drive). Folder harus
+dibagikan sebagai Editor ke akun yang dipakai agent, supaya mereka
+juga bisa mengunggah. Di backend, pesan mendapat kolom nullable
+`file_name`, `file_size_bytes`, `file_url`, `file_mime`; agent
+mengirim kartu file yang sama lewat `mm_agent_send_message` dengan
+parameter file opsional. Menjalankan ulang SQL penyiapan terbaru
+menambah kolom dan memperbarui fungsi kirim pesan tanpa menghapus
+data dan tanpa mengaktifkan ulang bootstrap.
+
+## 10. Pasang alpha.15 (menimpa alpha.14)
+
+APK alpha.15 memakai keystore debug tetap yang sama dengan
+alpha.14, sehingga dapat dipasang menimpa alpha.14 tanpa
+uninstall dan tanpa kehilangan konfigurasi Profil Owner maupun
+token perangkat. Jalankan ulang SQL penyiapan terbaru di Supabase
+sebelum memakai kartu file, lalu isi Tautan Folder Drive di
+Profil Owner bila ingin memakai lampiran.

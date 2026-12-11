@@ -4,7 +4,7 @@ Aplikasi Android alpha untuk membuka beberapa akun Muse dalam profil
 WebView yang terpisah, dilengkapi Ruang Kerja dan Tugas yang memakai
 proyek Supabase milik pengguna sendiri.
 
-Versi: `2.0.0-alpha.14`  
+Versi: `2.0.0-alpha.15`  
 Package: `id.rhtech.musemulti`
 
 ## Fitur
@@ -27,6 +27,14 @@ Package: `id.rhtech.musemulti`
   memilih. Pilihan tersimpan di Supabase dan terlihat oleh agent;
   pilihan yang sudah diputuskan tidak dapat diubah kecuali set
   pilihan baru.
+- Berbagi file Drive: Profil Owner punya kolom opsional Tautan
+  Folder Drive. Bila terisi, tombol lampiran (+) di Ruang Kerja
+  aktif: buka folder Drive, unggah berkas, tempel tautan berkas,
+  lalu kirim sebagai kartu file (nama, ukuran, tombol Buka/Unduh).
+  Agent juga bisa mengirim kartu file yang sama lewat
+  `mm_agent_send_message` dengan parameter file opsional. Alur v1
+  ini memakai aplikasi Drive untuk mengunggah, bukan upload
+  langsung dari aplikasi.
 - Paket penyiapan agent yang tersimpan terenkripsi di perangkat.
 - Ruang Kerja untuk pesan tim dan Tugas untuk pekerjaan beserta
   langkah-langkahnya.
@@ -58,10 +66,11 @@ Prasyarat: JDK 17 dan Android SDK platform 34.
 ./gradlew assembleDebug
 ```
 
-APK debug hasil CI memakai sertifikat debug runner. Sertifikat itu
-dapat berubah antar-build, sehingga Android dapat menolak update
-dari APK alpha sebelumnya. Jangan uninstall sebelum mempertimbangkan
-bahwa konfigurasi lokal dan token perangkat akan ikut terhapus.
+APK debug hasil CI memakai keystore debug RH Tech yang tetap
+(disimpan sebagai GitHub Actions secret, bukan di repo), sehingga
+update antar-alpha sejak alpha.14 dapat dipasang menimpa tanpa
+uninstall. Jangan uninstall sebelum mempertimbangkan bahwa
+konfigurasi lokal dan token perangkat akan ikut terhapus.
 
 ## Status dan lisensi
 

@@ -51,7 +51,8 @@ data class WorkspaceRecord(
     val workspaceName: String = "Ruang Kerja",
     val workspaceEnabled: Boolean = true,
     val supabaseUrl: String = "",
-    val publishableKey: String = ""
+    val publishableKey: String = "",
+    val driveFolderUrl: String = ""
 ) {
     val ready: Boolean
         get() = workspaceEnabled && supabaseUrl.isNotBlank() && publishableKey.isNotBlank()
@@ -204,7 +205,8 @@ class LocalStore(context: Context) {
                     .ifBlank { "Ruang Kerja" },
                 workspaceEnabled = root.optBoolean("workspaceEnabled", true),
                 supabaseUrl = normalizeSupabaseUrl(root.optString("supabaseUrl", "")),
-                publishableKey = root.optString("supabasePublishableKey", "").trim()
+                publishableKey = root.optString("supabasePublishableKey", "").trim(),
+                driveFolderUrl = root.optString("driveFolderUrl", "").trim()
             )
         }.getOrDefault(WorkspaceRecord())
     }
@@ -219,7 +221,8 @@ class LocalStore(context: Context) {
             ),
             workspaceName = record.workspaceName.trim().ifBlank { "Ruang Kerja" },
             supabaseUrl = normalizeSupabaseUrl(record.supabaseUrl),
-            publishableKey = record.publishableKey.trim()
+            publishableKey = record.publishableKey.trim(),
+            driveFolderUrl = record.driveFolderUrl.trim()
         )
         val root = Vault.read(app, CONFIG_KEY)
             ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
@@ -234,6 +237,7 @@ class LocalStore(context: Context) {
         root.put("workspaceEnabled", clean.workspaceEnabled)
         root.put("supabaseUrl", clean.supabaseUrl)
         root.put("supabasePublishableKey", clean.publishableKey)
+        root.put("driveFolderUrl", clean.driveFolderUrl)
         Vault.write(app, CONFIG_KEY, root.toString())
     }
 
@@ -303,5 +307,19 @@ class LocalStore(context: Context) {
             MessageDigest.getInstance("SHA-256")
                 .digest(value.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
+
+        /** Ambil ID folder dari tautan Drive, atau dari ID polos.
+         *  Mengembalikan null bila tautan tidak dikenali. */
+        fun driveFolderId(value: String): String? {
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) return null
+            Regex("drive/folders/([A-Za-z0-9_-]+)")
+                .find(trimmed)?.let { return it.groupValues[1] }
+            if (Regex("^[A-Za-z0-9_-]{20,}$").matches(trimmed)) return trimmed
+            return null
+        }
+
+        fun driveFolderWebUrl(value: String): String? =
+            driveFolderId(value)?.let { "https://drive.google.com/drive/folders/$it" }
     }
 }

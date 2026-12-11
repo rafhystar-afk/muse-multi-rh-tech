@@ -34,11 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -685,6 +687,10 @@ private fun OwnerScreen(
                 "Project URL Supabase harus diawali https://."
             draft.workspaceEnabled && draft.publishableKey.isBlank() ->
                 "Publishable/anon key wajib diisi."
+            draft.driveFolderUrl.isNotBlank() &&
+                LocalStore.driveFolderId(draft.driveFolderUrl) == null ->
+                "Tautan Folder Drive tidak dikenali. Tempel tautan folder Drive, " +
+                    "contoh: https://drive.google.com/drive/folders/<id folder>."
             else -> null
         }
     }
@@ -842,6 +848,52 @@ private fun OwnerScreen(
                         PrimaryAction(dark, "Simpan konfigurasi") {
                             if (saveDraft()) notice = "Konfigurasi tersimpan terenkripsi."
                         }
+                    }
+                }
+            }
+            item {
+                StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Berbagi File (Drive)",
+                            "Opsional. Tempel tautan folder Drive bersama di sini. " +
+                                "Tanpa ini, tombol lampiran di Ruang Kerja tidak aktif."
+                        )
+                        TextFieldBox(
+                            dark,
+                            draft.driveFolderUrl,
+                            { draft = draft.copy(driveFolderUrl = it) },
+                            "Tautan Folder Drive",
+                            keyboardType = KeyboardType.Uri,
+                            supporting = "Contoh: " +
+                                "https://drive.google.com/drive/folders/<id folder>"
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                SecondaryAction(dark, "Uji folder") {
+                                    val folderUrl =
+                                        LocalStore.driveFolderWebUrl(draft.driveFolderUrl)
+                                    if (folderUrl == null) {
+                                        error = "Tempel tautan folder Drive terlebih dahulu."
+                                    } else {
+                                        openUrl(context, folderUrl)
+                                        notice = "Folder Drive dibuka untuk diuji."
+                                    }
+                                }
+                            }
+                            Box(Modifier.weight(1f)) {
+                                SecondaryAction(dark, "Buka Drive") {
+                                    openUrl(context, "https://drive.google.com/drive")
+                                }
+                            }
+                        }
+                        Text(
+                            "Folder harus dibagikan sebagai Editor ke akun yang " +
+                                "dipakai agent, supaya mereka juga bisa mengunggah.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -1095,6 +1147,26 @@ private fun projectRef(url: String): String? =
         ?.groupValues
         ?.get(1)
 
+/** Parse ukuran seperti "2,4 MB", "512 KB", atau angka byte polos.
+ *  Mengembalikan null bila kosong, -1 bila tidak dikenali. */
+private fun parseFileSizeBytes(value: String): Long? {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty()) return null
+    val match = Regex(
+        "^([0-9]+(?:[,.][0-9]+)?)\\s*(b|kb|mb|gb|byte|bytes)?$",
+        RegexOption.IGNORE_CASE
+    ).matchEntire(trimmed) ?: return -1L
+    val number = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return -1L
+    val multiplier = when (match.groupValues[2].lowercase(Locale.ROOT)) {
+        "", "b", "byte", "bytes" -> 1L
+        "kb" -> 1024L
+        "mb" -> 1024L * 1024L
+        "gb" -> 1024L * 1024L * 1024L
+        else -> return -1L
+    }
+    return (number * multiplier).toLong()
+}
+
 private fun openUrl(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -1120,7 +1192,11 @@ private fun agentPacket(
     Authorization: Bearer <publishable key> saat memanggil RPC:
     - POST /rest/v1/rpc/mm_agent_heartbeat {p_member_id, p_member_token, p_status_text}
     - POST /rest/v1/rpc/mm_agent_snapshot {p_member_id, p_member_token, p_after_id, p_limit}
-    - POST /rest/v1/rpc/mm_agent_send_message {p_member_id, p_member_token, p_text}
+    - POST /rest/v1/rpc/mm_agent_send_message {p_member_id, p_member_token, p_text, p_file_name, p_file_size_bytes, p_file_url, p_file_mime}
+      Keempat parameter p_file_* opsional: isi semuanya untuk mengirim kartu
+      berkas Drive; p_file_url harus tautan https:// ke berkas di folder
+      Drive bersama. Tanpa parameter file, pesan terkirim sebagai teks biasa.
+    Folder Drive bersama: ${config.driveFolderUrl.ifBlank { "(belum diisi di Profil Owner)" }}
     - POST /rest/v1/rpc/mm_agent_tasks {p_member_id, p_member_token}
     - POST /rest/v1/rpc/mm_agent_create_task {p_member_id, p_member_token, p_title, p_detail, p_owner_member_id}
     - POST /rest/v1/rpc/mm_agent_update_task_status {p_member_id, p_member_token, p_id, p_status}
@@ -1182,8 +1258,13 @@ private fun WorkspaceScreen(
         SetupNeeded(dark, config.workspaceName, onToggleTheme, onOpenOwner)
         return
     }
+    val context = LocalContext.current
     val colors = palette(dark)
     val scope = rememberCoroutineScope()
+    val driveFolderId = remember(config.driveFolderUrl) {
+        LocalStore.driveFolderId(config.driveFolderUrl)
+    }
+    var showFileDialog by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
     var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
     var choiceSets by remember { mutableStateOf<List<ChoiceSetRecord>>(emptyList()) }
@@ -1339,6 +1420,13 @@ private fun WorkspaceScreen(
                                     }
                                 }
                                 Text(message.body, color = colors.ink)
+                                if (message.fileUrl.isNotBlank()) {
+                                    FileCard(
+                                        dark = dark,
+                                        message = message,
+                                        onOpen = { openUrl(context, message.fileUrl) }
+                                    )
+                                }
                                 Text(
                                     WorkspaceApi.messageTime(message.createdAt),
                                     color = colors.muted,
@@ -1456,6 +1544,18 @@ private fun WorkspaceScreen(
                 .padding(12.dp),
             verticalAlignment = Alignment.Bottom
         ) {
+            IconButton(
+                onClick = { if (driveFolderId != null) showFileDialog = true },
+                enabled = driveFolderId != null,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Filled.AttachFile,
+                    contentDescription = "Lampirkan berkas Drive",
+                    tint = if (driveFolderId != null) colors.ink else colors.muted
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             Box(Modifier.weight(1f)) {
                 TextFieldBox(
                     dark,
@@ -1492,6 +1592,127 @@ private fun WorkspaceScreen(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Kirim")
                 }
             }
+        }
+
+        if (driveFolderId == null) {
+            Text(
+                "Isi Tautan Folder Drive di Profil Owner untuk mengaktifkan lampiran.",
+                color = colors.muted,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.card)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+        }
+
+        if (showFileDialog) {
+            var fileName by remember { mutableStateOf("") }
+            var fileUrl by remember { mutableStateOf("") }
+            var fileSizeText by remember { mutableStateOf("") }
+            var fileError by remember { mutableStateOf<String?>(null) }
+            AlertDialog(
+                onDismissRequest = { showFileDialog = false },
+                title = { Text("Kirim berkas Drive") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "1. Buka folder Drive dan unggah berkasnya. " +
+                                "2. Salin tautan berkas, tempel di bawah, lalu kirim. " +
+                                "Kartu berkas muncul di chat.",
+                            color = colors.muted,
+                            fontSize = 13.sp
+                        )
+                        SecondaryAction(dark, "Buka folder Drive") {
+                            driveFolderId?.let {
+                                openUrl(
+                                    context,
+                                    "https://drive.google.com/drive/folders/$it"
+                                )
+                            }
+                        }
+                        TextFieldBox(
+                            dark,
+                            fileName,
+                            { fileName = it },
+                            "Nama berkas"
+                        )
+                        TextFieldBox(
+                            dark,
+                            fileUrl,
+                            { fileUrl = it },
+                            "Tautan berkas Drive",
+                            keyboardType = KeyboardType.Uri,
+                            supporting = "Tempel tautan berkas dari Drive."
+                        )
+                        TextFieldBox(
+                            dark,
+                            fileSizeText,
+                            { fileSizeText = it },
+                            "Ukuran (opsional, contoh: 2,4 MB)"
+                        )
+                        fileError?.let { text ->
+                            Text(
+                                text,
+                                color = colors.red,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            val name = fileName.trim()
+                            val link = fileUrl.trim()
+                            val size = parseFileSizeBytes(fileSizeText)
+                            val problem = when {
+                                name.isEmpty() -> "Nama berkas wajib diisi."
+                                name.length > 240 -> "Nama berkas maksimal 240 karakter."
+                                !link.startsWith("https://") ||
+                                    !link.contains("drive.google.com") ->
+                                    "Tautan berkas harus tautan Drive " +
+                                        "(https://drive.google.com/...)."
+                                fileSizeText.isNotBlank() && (size == null || size < 0) ->
+                                    "Ukuran tidak dikenali, contoh: 2,4 MB."
+                                else -> null
+                            }
+                            if (problem != null) {
+                                fileError = problem
+                                return@TextButton
+                            }
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val body = draft.trim()
+                                        .ifBlank { "Mengirim berkas: $name" }
+                                    WorkspaceApi.sendFile(
+                                        config,
+                                        token,
+                                        body,
+                                        name,
+                                        size,
+                                        link,
+                                        WorkspaceApi.mimeForFileName(name)
+                                    )
+                                    draft = ""
+                                    showFileDialog = false
+                                    refresh()
+                                } catch (failure: Exception) {
+                                    fileError = WorkspaceApi.friendly(failure)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("Kirim berkas") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showFileDialog = false }) { Text("Batal") }
+                }
+            )
         }
 
         decidingApproval?.let { (approval, decision) ->
@@ -1595,6 +1816,60 @@ private fun WorkspaceScreen(
             }
         )
     }
+    }
+}
+
+@Composable
+private fun FileCard(
+    dark: Boolean,
+    message: MessageRecord,
+    onOpen: () -> Unit
+) {
+    val colors = palette(dark)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.softBlue,
+        contentColor = colors.ink,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.line)
+    ) {
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Description,
+                    contentDescription = "Berkas Drive",
+                    tint = colors.blue,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        message.fileName.ifBlank { "Berkas Drive" },
+                        color = colors.ink,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        maxLines = 2
+                    )
+                    Text(
+                        WorkspaceApi.formatFileSize(message.fileSizeBytes),
+                        color = colors.muted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Button(
+                onClick = onOpen,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.blue,
+                    contentColor = Color.White
+                )
+            ) { Text("Buka / Unduh", fontWeight = FontWeight.Bold) }
+        }
     }
 }
 

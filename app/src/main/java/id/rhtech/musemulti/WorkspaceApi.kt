@@ -24,7 +24,11 @@ data class MessageRecord(
     val id: Long,
     val memberId: String,
     val body: String,
-    val createdAt: String
+    val createdAt: String,
+    val fileName: String = "",
+    val fileSizeBytes: Long = 0L,
+    val fileUrl: String = "",
+    val fileMime: String = ""
 )
 
 data class SnapshotRecord(
@@ -189,7 +193,11 @@ object WorkspaceApi {
                     id = item.optLong("id"),
                     memberId = item.optString("member_id"),
                     body = item.optString("body"),
-                    createdAt = item.optString("created_at")
+                    createdAt = item.optString("created_at"),
+                    fileName = item.optString("file_name"),
+                    fileSizeBytes = item.optLong("file_size_bytes"),
+                    fileUrl = item.optString("file_url"),
+                    fileMime = item.optString("file_mime")
                 )
             },
             retractedIds = buildSet {
@@ -204,6 +212,65 @@ object WorkspaceApi {
             "mm_send_message",
             JSONObject().put("p_device_token", deviceToken).put("p_text", text)
         )
+    }
+
+    /** Kirim pesan kartu file Drive. Parameter file opsional di server;
+     *  bila fileUrl kosong, pesan dikirim sebagai pesan teks biasa. */
+    suspend fun sendFile(
+        config: WorkspaceRecord,
+        deviceToken: String,
+        text: String,
+        fileName: String,
+        fileSizeBytes: Long?,
+        fileUrl: String,
+        fileMime: String
+    ) {
+        val body = JSONObject()
+            .put("p_device_token", deviceToken)
+            .put("p_text", text)
+            .put("p_file_name", fileName)
+            .put("p_file_url", fileUrl)
+        if (fileSizeBytes != null) body.put("p_file_size_bytes", fileSizeBytes)
+        if (fileMime.isNotBlank()) body.put("p_file_mime", fileMime)
+        rpcObject(config, "mm_send_message", body)
+    }
+
+    fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0) return "0 B"
+        val units = arrayOf("B", "KB", "MB", "GB")
+        var value = bytes.toDouble()
+        var index = 0
+        while (value >= 1024 && index < units.lastIndex) {
+            value /= 1024
+            index++
+        }
+        val formatted = if (index == 0) {
+            value.toLong().toString()
+        } else {
+            String.format(Locale("id", "ID"), "%,.1f", value)
+                .trimEnd('0').trimEnd(',')
+        }
+        return "$formatted ${units[index]}"
+    }
+
+    fun mimeForFileName(name: String): String = when (
+        name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    ) {
+        "pdf" -> "application/pdf"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "mp4" -> "video/mp4"
+        "mp3" -> "audio/mpeg"
+        "doc" -> "application/msword"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xls" -> "application/vnd.ms-excel"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "ppt", "pptx" -> "application/vnd.ms-powerpoint"
+        "txt" -> "text/plain"
+        "zip" -> "application/zip"
+        else -> ""
     }
 
     suspend fun retract(config: WorkspaceRecord, deviceToken: String, messageId: Long) {

@@ -33,6 +33,13 @@ create table if not exists public.messages (
     created_at timestamptz not null default now()
 );
 
+-- alpha.15: kartu file Drive pada pesan. Kolom nullable; pesan teks lama
+-- tetap valid (semua kolom file null). Aman dijalankan ulang.
+alter table public.messages add column if not exists file_name text;
+alter table public.messages add column if not exists file_size_bytes bigint;
+alter table public.messages add column if not exists file_url text;
+alter table public.messages add column if not exists file_mime text;
+
 create table if not exists public.message_retracts (
     message_id bigint primary key references public.messages(id) on delete cascade,
     retracted_by_member_id text not null
@@ -368,7 +375,9 @@ begin
         'messages', coalesce((
             select jsonb_agg(row_to_json(x)::jsonb order by x.id)
             from (
-                select id, member_id, body, created_at
+                select id, member_id, body,
+                    file_name, file_size_bytes, file_url, file_mime,
+                    created_at
                 from public.messages
                 where case when coalesce(p_after_id, 0) > 0
                            then id > p_after_id else true end
@@ -403,7 +412,9 @@ begin
         'messages', coalesce((
             select jsonb_agg(row_to_json(x)::jsonb order by x.id)
             from (
-                select id, member_id, body, created_at
+                select id, member_id, body,
+                    file_name, file_size_bytes, file_url, file_mime,
+                    created_at
                 from public.messages
                 where case when coalesce(p_after_id, 0) > 0
                            then id > p_after_id else true end
@@ -418,9 +429,18 @@ begin
 end;
 $$;
 
+-- alpha.15: mm_send_message mendapat parameter file opsional. Tanda tangan
+-- lama dihapus dulu agar tidak ada dua overload (PostgREST tidak mendukung
+-- fungsi overload); pemanggil lama yang hanya mengirim p_text tetap jalan
+-- karena parameter file punya nilai default.
+drop function if exists public.mm_send_message(text, text);
 create or replace function public.mm_send_message(
     p_device_token text,
-    p_text text
+    p_text text,
+    p_file_name text default null,
+    p_file_size_bytes bigint default null,
+    p_file_url text default null,
+    p_file_mime text default null
 )
 returns jsonb
 language plpgsql
@@ -434,22 +454,55 @@ begin
     if char_length(trim(coalesce(p_text, ''))) not between 1 and 2000 then
         raise exception 'Pesan harus 1-2000 karakter' using errcode = '22023';
     end if;
+    if p_file_url is not null then
+        if char_length(trim(coalesce(p_file_name, ''))) not between 1 and 240 then
+            raise exception 'Nama berkas harus 1-240 karakter' using errcode = '22023';
+        end if;
+        if left(trim(p_file_url), 8) <> 'https://'
+           or char_length(p_file_url) > 2000 then
+            raise exception 'Tautan berkas harus diawali https://' using errcode = '22023';
+        end if;
+        if p_file_size_bytes is not null and p_file_size_bytes < 0 then
+            raise exception 'Ukuran berkas tidak boleh negatif' using errcode = '22023';
+        end if;
+        if p_file_mime is not null and char_length(p_file_mime) > 120 then
+            raise exception 'Jenis berkas terlalu panjang' using errcode = '22023';
+        end if;
+    end if;
     if (select count(*) from public.messages
         where member_id = v_member_id
           and created_at > now() - interval '1 minute') >= 30 then
         raise exception 'Terlalu cepat, coba lagi sebentar' using errcode = '54000';
     end if;
-    insert into public.messages(member_id, body)
-    values (v_member_id, trim(p_text))
+    insert into public.messages(
+        member_id, body, file_name, file_size_bytes, file_url, file_mime
+    )
+    values (
+        v_member_id, trim(p_text),
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_name, '')), '') end,
+        case when p_file_url is null then null else p_file_size_bytes end,
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_url, '')), '') end,
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_mime, '')), '') end
+    )
     returning id into v_id;
     return jsonb_build_object('ok', true, 'id', v_id);
 end;
 $$;
 
+-- alpha.15: sama seperti mm_send_message — parameter file opsional untuk
+-- agent, dengan tanda tangan lama dihapus dulu agar tidak ada overload.
+drop function if exists public.mm_agent_send_message(text, text, text);
 create or replace function public.mm_agent_send_message(
     p_member_id text,
     p_member_token text,
-    p_text text
+    p_text text,
+    p_file_name text default null,
+    p_file_size_bytes bigint default null,
+    p_file_url text default null,
+    p_file_mime text default null
 )
 returns jsonb
 language plpgsql
@@ -463,13 +516,39 @@ begin
     if char_length(trim(coalesce(p_text, ''))) not between 1 and 2000 then
         raise exception 'Pesan harus 1-2000 karakter' using errcode = '22023';
     end if;
+    if p_file_url is not null then
+        if char_length(trim(coalesce(p_file_name, ''))) not between 1 and 240 then
+            raise exception 'Nama berkas harus 1-240 karakter' using errcode = '22023';
+        end if;
+        if left(trim(p_file_url), 8) <> 'https://'
+           or char_length(p_file_url) > 2000 then
+            raise exception 'Tautan berkas harus diawali https://' using errcode = '22023';
+        end if;
+        if p_file_size_bytes is not null and p_file_size_bytes < 0 then
+            raise exception 'Ukuran berkas tidak boleh negatif' using errcode = '22023';
+        end if;
+        if p_file_mime is not null and char_length(p_file_mime) > 120 then
+            raise exception 'Jenis berkas terlalu panjang' using errcode = '22023';
+        end if;
+    end if;
     if (select count(*) from public.messages
         where member_id = p_member_id
           and created_at > now() - interval '1 minute') >= 30 then
         raise exception 'Terlalu cepat, coba lagi sebentar' using errcode = '54000';
     end if;
-    insert into public.messages(member_id, body)
-    values (p_member_id, trim(p_text))
+    insert into public.messages(
+        member_id, body, file_name, file_size_bytes, file_url, file_mime
+    )
+    values (
+        p_member_id, trim(p_text),
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_name, '')), '') end,
+        case when p_file_url is null then null else p_file_size_bytes end,
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_url, '')), '') end,
+        case when p_file_url is null then null
+             else nullif(trim(coalesce(p_file_mime, '')), '') end
+    )
     returning id into v_id;
     return jsonb_build_object('ok', true, 'id', v_id);
 end;
@@ -1181,8 +1260,8 @@ revoke all on function public.mm_members_json() from public, anon, authenticated
 grant execute on function public.mm_bootstrap(text, text, text, text, jsonb) to anon, authenticated;
 grant execute on function public.mm_snapshot(text, bigint, integer) to anon, authenticated;
 grant execute on function public.mm_agent_snapshot(text, text, bigint, integer) to anon, authenticated;
-grant execute on function public.mm_send_message(text, text) to anon, authenticated;
-grant execute on function public.mm_agent_send_message(text, text, text) to anon, authenticated;
+grant execute on function public.mm_send_message(text, text, text, bigint, text, text) to anon, authenticated;
+grant execute on function public.mm_agent_send_message(text, text, text, text, bigint, text, text) to anon, authenticated;
 grant execute on function public.mm_retract_message(text, bigint) to anon, authenticated;
 grant execute on function public.mm_tasks(text) to anon, authenticated;
 grant execute on function public.mm_agent_tasks(text, text) to anon, authenticated;
