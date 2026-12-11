@@ -242,12 +242,13 @@ private fun AppRoot(store: LocalStore) {
     // Hasil probe kuota lengkap dari WebView akun (Weekly + Additional +
     // nama paket + teks reset). Simpan hanya bila ada yang berubah.
     BrowserHost.onQuotaFull = { accountId, weekly, additional, plan, resetText ->
-        val target = accounts.firstOrNull { it.id == accountId } ?: return@onQuotaFull
-        if (target.weeklyQuotaPercent != weekly ||
+        val target = accounts.firstOrNull { it.id == accountId }
+        if (target != null && (
+            target.weeklyQuotaPercent != weekly ||
             target.additionalQuotaPercent != additional ||
             target.planName != plan ||
             target.quotaResetText != resetText
-        ) {
+        )) {
             persistAccounts(
                 accounts.map {
                     if (it.id == accountId) {
@@ -268,8 +269,10 @@ private fun AppRoot(store: LocalStore) {
 
     // Hasil deteksi panel muse.ai (approval + tugas terjadwal).
     BrowserHost.onPanel = { accountId, approvals, scheduled ->
-        val target = accounts.firstOrNull { it.id == accountId } ?: return@onPanel
-        if (target.panelApprovals != approvals || target.panelScheduled != scheduled) {
+        val target = accounts.firstOrNull { it.id == accountId }
+        if (target != null &&
+            (target.panelApprovals != approvals || target.panelScheduled != scheduled)
+        ) {
             persistAccounts(
                 accounts.map {
                     if (it.id == accountId) {
