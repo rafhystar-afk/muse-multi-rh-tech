@@ -649,7 +649,7 @@ private fun AccountsScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    account.role,
+                                    account.workspaceRole,
                                     color = colors.muted,
                                     fontSize = 12.sp
                                 )
