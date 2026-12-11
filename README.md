@@ -89,3 +89,8 @@ data mereka sendiri.
 Implementasi aplikasi dan backend SQL dalam repo ini adalah karya
 orisinal RH Tech dan dilisensikan di bawah
 [Apache License 2.0](LICENSE). Lihat juga [NOTICE](NOTICE).
+
+Font antarmuka adalah Poppins (The Poppins Project Authors) yang
+dibundel di `app/src/main/res/font/`, dilisensikan di bawah
+SIL Open Font License 1.1 — lihat
+[`app/src/main/assets/OFL-Poppins.txt`](app/src/main/assets/OFL-Poppins.txt).

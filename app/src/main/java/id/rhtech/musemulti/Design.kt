@@ -1,7 +1,6 @@
 package id.rhtech.musemulti
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,29 +9,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -40,14 +33,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/**
+ * Sistem desain v3 (dari awal, referensi Novu Interface Co.):
+ * latar abu-abu sangat muda, kartu putih bersudut besar + bayangan
+ * lembut, navy #0A2540 untuk kartu hero / tombol utama / tab aktif,
+ * biru muda #DCE9F7 untuk kartu ringkasan dan lingkaran ikon, teks
+ * hitam + abu-abu. Font Poppins (OFL) — padanan terdekat font di
+ * gambar referensi (nama persisnya tidak dapat dikenali dari gambar).
+ * Tidak ada lagi gaya Sticker Pop / alpha.12 / alpha.13-22 di sini.
+ */
+
+val Poppins = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold)
+)
 
 data class Palette(
     val canvas: Color,
@@ -55,50 +66,77 @@ data class Palette(
     val ink: Color,
     val muted: Color,
     val line: Color,
-    val blue: Color,
-    val yellow: Color,
+    val navy: Color,
+    val navyCard: Color,
+    val lightBlue: Color,
+    val accentBlue: Color,
     val green: Color,
     val red: Color,
-    val softBlue: Color,
-    val softYellow: Color,
+    val amber: Color,
     val softGreen: Color,
     val softRed: Color,
-    val amberText: Color
+    val softAmber: Color,
+    val yellow: Color
 )
 
 fun palette(dark: Boolean): Palette = if (dark) {
     Palette(
-        canvas = Color(0xFF06101E),
-        card = Color(0xFF0D1B2E),
+        canvas = Color(0xFF0A1626),
+        card = Color(0xFF122238),
         ink = Color(0xFFF8FAFC),
-        muted = Color(0xFFA8B3C7),
-        line = Color(0xFF334155),
-        blue = Color(0xFF38BDF8),
-        yellow = Color(0xFFFACC15),
+        muted = Color(0xFF9DB0C4),
+        line = Color(0xFF22344E),
+        navy = Color(0xFF2A5A8A),
+        navyCard = Color(0xFF14324F),
+        lightBlue = Color(0xFF182C46),
+        accentBlue = Color(0xFF8FBCEA),
         green = Color(0xFF34D399),
         red = Color(0xFFFB7185),
-        softBlue = Color(0xFF12314D),
-        softYellow = Color(0xFF3A3212),
+        amber = Color(0xFFFBBF24),
         softGreen = Color(0xFF0C2E21),
         softRed = Color(0xFF3B1116),
-        amberText = Color(0xFFFBBF24)
+        softAmber = Color(0xFF3A2E10),
+        yellow = Color(0xFFEAB308)
     )
 } else {
     Palette(
-        canvas = Color.White,
+        canvas = Color(0xFFF2F5F8),
         card = Color.White,
-        ink = Color(0xFF111827),
-        muted = Color(0xFF64748B),
-        line = Color(0xFF111827),
-        blue = Color(0xFF0284C7),
-        yellow = Color(0xFFFACC15),
+        ink = Color(0xFF101828),
+        muted = Color(0xFF667085),
+        line = Color(0xFFE4E9F0),
+        navy = Color(0xFF0A2540),
+        navyCard = Color(0xFF0A2540),
+        lightBlue = Color(0xFFDCE9F7),
+        accentBlue = Color(0xFF8FBCEA),
         green = Color(0xFF059669),
         red = Color(0xFFDC2626),
-        softBlue = Color(0xFFE0F2FE),
-        softYellow = Color(0xFFFEF9C3),
+        amber = Color(0xFFB45309),
         softGreen = Color(0xFFD1FAE5),
         softRed = Color(0xFFFEE2E2),
-        amberText = Color(0xFF92400E)
+        softAmber = Color(0xFFFEF3C7),
+        yellow = Color(0xFFEAB308)
+    )
+}
+
+private fun novuTypography(): Typography {
+    val base = Typography()
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = Poppins),
+        displayMedium = base.displayMedium.copy(fontFamily = Poppins),
+        displaySmall = base.displaySmall.copy(fontFamily = Poppins),
+        headlineLarge = base.headlineLarge.copy(fontFamily = Poppins),
+        headlineMedium = base.headlineMedium.copy(fontFamily = Poppins),
+        headlineSmall = base.headlineSmall.copy(fontFamily = Poppins),
+        titleLarge = base.titleLarge.copy(fontFamily = Poppins),
+        titleMedium = base.titleMedium.copy(fontFamily = Poppins),
+        titleSmall = base.titleSmall.copy(fontFamily = Poppins),
+        bodyLarge = base.bodyLarge.copy(fontFamily = Poppins),
+        bodyMedium = base.bodyMedium.copy(fontFamily = Poppins),
+        bodySmall = base.bodySmall.copy(fontFamily = Poppins),
+        labelLarge = base.labelLarge.copy(fontFamily = Poppins),
+        labelMedium = base.labelMedium.copy(fontFamily = Poppins),
+        labelSmall = base.labelSmall.copy(fontFamily = Poppins)
     )
 }
 
@@ -108,7 +146,7 @@ fun RhTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (dark) {
             darkColorScheme(
-                primary = colors.blue,
+                primary = colors.navy,
                 background = colors.canvas,
                 surface = colors.card,
                 onBackground = colors.ink,
@@ -116,167 +154,198 @@ fun RhTheme(dark: Boolean, content: @Composable () -> Unit) {
             )
         } else {
             lightColorScheme(
-                primary = colors.blue,
+                primary = colors.navy,
                 background = colors.canvas,
                 surface = colors.card,
                 onBackground = colors.ink,
                 onSurface = colors.ink
             )
         },
+        typography = novuTypography(),
         content = content
     )
 }
 
-/** Header alpha.12/alpha.21: judul selalu "MULTI MUSE.AI" di SEMUA halaman,
- *  subtitle "by RH TECH • N akun" di Akun dan nama halaman di halaman lain.
- *  Logo 42dp, judul 19sp, tombol refresh & tema 38dp, tanpa baris LIVE. */
+/** Judul halaman gaya referensi: judul besar tebal + subtitle abu-abu,
+ *  tanpa logo dan tanpa tombol header. */
 @Composable
-fun AppHeader(
-    dark: Boolean,
-    title: String,
-    subtitle: String,
-    onToggleTheme: () -> Unit,
-    onRefresh: (() -> Unit)? = null
-) {
+fun PageTitle(dark: Boolean, title: String, subtitle: String? = null) {
     val colors = palette(dark)
-    Row(
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
-            .background(colors.canvas)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
-        Image(
-            painter = painterResource(R.drawable.logo_multi_muse_ai),
-            contentDescription = "Logo Muse Multi RH Tech",
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .border(1.5.dp, colors.line, RoundedCornerShape(10.dp))
+        Text(
+            title,
+            color = colors.ink,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = colors.ink,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, color = colors.muted, fontSize = 12.sp, maxLines = 1)
-            }
-        }
-        if (onRefresh != null) {
-            RoundIconButton(dark, "Muat ulang", onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
-            }
-            Spacer(Modifier.width(8.dp))
-        }
-        RoundIconButton(dark, "Ganti tema", onToggleTheme) {
-            Icon(
-                if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                contentDescription = if (dark) "Mode terang" else "Mode gelap"
-            )
+        if (!subtitle.isNullOrBlank()) {
+            Text(subtitle, color = colors.muted, fontSize = 13.sp, maxLines = 1)
         }
     }
 }
 
+/** Kartu putih bersudut besar + bayangan lembut (gaya referensi).
+ *  Tanpa bingkai hitam tebal dan tanpa bayangan offset stiker. */
 @Composable
-fun RoundIconButton(
-    dark: Boolean,
-    description: String,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit
-) {
-    val colors = palette(dark)
-    Surface(
-        modifier = Modifier.size(38.dp),
-        shape = CircleShape,
-        color = colors.card,
-        contentColor = colors.ink,
-        border = BorderStroke(1.5.dp, colors.line),
-        shadowElevation = 2.dp
-    ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) { icon() }
-    }
-}
-
-@Composable
-fun StickerCard(
+fun NovuCard(
     dark: Boolean,
     modifier: Modifier = Modifier,
     fill: Color? = null,
-    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val colors = palette(dark)
-    Box(modifier = modifier) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .offset(x = 3.dp, y = 3.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.line.copy(alpha = if (dark) 0.55f else 0.16f))
-        )
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = RoundedCornerShape(18.dp),
-            color = fill ?: colors.card,
-            contentColor = colors.ink,
-            border = BorderStroke(1.5.dp, borderColor ?: colors.line)
-        ) {
-            Box(Modifier.padding(14.dp)) { content() }
-        }
+    Surface(
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ),
+        shape = RoundedCornerShape(24.dp),
+        color = fill ?: colors.card,
+        contentColor = colors.ink,
+        shadowElevation = 4.dp
+    ) {
+        Box(Modifier.padding(16.dp)) { content() }
     }
 }
 
-/** Kartu StickerCard dengan strip tepi kiri 4dp warna agent (alpha.12):
- *  dipakai kartu akun di halaman Akun dan kartu agent di halaman Peserta. */
+/** Kartu hero navy (gaya kartu "Your Next Appointment" di referensi):
+ *  isi putih / biru muda di atas navy. */
 @Composable
-fun AccentStripeCard(
+fun NavyHeroCard(
     dark: Boolean,
-    accent: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    Row(modifier.height(IntrinsicSize.Max)) {
-        Box(
-            Modifier
-                .width(4.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
-                .background(accent)
+    val colors = palette(dark)
+    Surface(
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.navyCard,
+        contentColor = Color.White,
+        shadowElevation = 6.dp
+    ) {
+        Box(Modifier.padding(18.dp)) { content() }
+    }
+}
+
+/** Kartu ringkasan biru muda (gaya "Health Overview" di referensi). */
+@Composable
+fun LightBlueCard(
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val colors = palette(dark)
+    Surface(
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.lightBlue,
+        contentColor = colors.ink,
+        shadowElevation = 2.dp
+    ) {
+        Box(Modifier.padding(16.dp)) { content() }
+    }
+}
+
+/** Pil status kecil (teks tebal di atas isi berwarna lembut). */
+@Composable
+fun Pill(dark: Boolean, text: String, fill: Color, ink: Color) {
+    Text(
+        text,
+        color = ink,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier
+            .background(fill, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+
+/** Bilah kuota: label + persen + bilah membulat. Warna: >=90% merah,
+ *  >=70% oranye, selebihnya hijau/navy. */
+@Composable
+fun QuotaBar(
+    dark: Boolean,
+    label: String,
+    percent: Int,
+    resetText: String? = null
+) {
+    val colors = palette(dark)
+    val barColor = when {
+        percent >= 90 -> colors.red
+        percent >= 70 -> colors.amber
+        else -> colors.green
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                color = colors.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "$percent% terpakai",
+                color = colors.ink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        LinearProgressIndicator(
+            progress = { (percent.coerceIn(0, 100)) / 100f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            color = barColor,
+            trackColor = colors.line
         )
-        StickerCard(dark, modifier = Modifier.weight(1f), onClick = onClick) {
-            content()
+        if (!resetText.isNullOrBlank()) {
+            Text(resetText, color = colors.muted, fontSize = 11.sp)
         }
     }
 }
 
+/** Tombol utama navy (gaya "Book Consultation" di referensi):
+ *  penuh lebar, 52dp, sudut 16dp, teks putih tebal. */
 @Composable
-fun SectionBanner(
+fun NavyButton(
     dark: Boolean,
-    fill: Color,
     text: String,
-    onClick: (() -> Unit)? = null
+    enabled: Boolean = true,
+    onClick: () -> Unit
 ) {
-    StickerCard(dark, fill = fill, onClick = onClick) {
-        Text(
-            text,
-            color = palette(dark).ink,
-            fontWeight = FontWeight.Black,
-            fontSize = 15.sp
+    val colors = palette(dark)
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.navy,
+            contentColor = Color.White,
+            disabledContainerColor = colors.muted.copy(alpha = 0.35f)
         )
+    ) {
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }
 
+/** Tombol sekunder: kartu putih dengan bingkai lembut. */
 @Composable
-fun PrimaryAction(
+fun GhostButton(
     dark: Boolean,
     text: String,
     enabled: Boolean = true,
@@ -287,37 +356,13 @@ fun PrimaryAction(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.blue,
-            contentColor = Color.White,
-            disabledContainerColor = colors.muted.copy(alpha = 0.35f)
-        ),
-        border = BorderStroke(1.5.dp, colors.line)
-    ) {
-        Text(text, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-fun SecondaryAction(
-    dark: Boolean,
-    text: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    val colors = palette(dark)
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(46.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.card,
             contentColor = colors.ink,
             disabledContainerColor = colors.muted.copy(alpha = 0.25f)
         ),
-        border = BorderStroke(1.5.dp, colors.line)
+        border = BorderStroke(1.dp, colors.line)
     ) {
         Text(text, fontWeight = FontWeight.Bold)
     }
@@ -350,15 +395,15 @@ fun TextFieldBox(
             VisualTransformation.None
         },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.ink,
             unfocusedTextColor = colors.ink,
-            focusedBorderColor = colors.blue,
+            focusedBorderColor = colors.navy,
             unfocusedBorderColor = colors.line,
-            focusedLabelColor = colors.blue,
+            focusedLabelColor = colors.navy,
             unfocusedLabelColor = colors.muted,
-            cursorColor = colors.blue,
+            cursorColor = colors.navy,
             focusedContainerColor = colors.card,
             unfocusedContainerColor = colors.card
         )
@@ -369,10 +414,51 @@ fun TextFieldBox(
 fun SectionTitle(dark: Boolean, text: String, note: String? = null) {
     val colors = palette(dark)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text, color = colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        Text(text, color = colors.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (!note.isNullOrBlank()) {
             Text(note, color = colors.muted, fontSize = 13.sp)
         }
+    }
+}
+
+/** Avatar lingkaran inisial warna agent (tanpa bingkai hitam). */
+@Composable
+fun AvatarBadge(text: String, color: Color, size: Int = 46) {
+    Box(
+        Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(2.dp, Color.White.copy(alpha = 0.65f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text.ifBlank { "M" },
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size / 3).sp
+        )
+    }
+}
+
+/** Lencana merah kecil berisi angka (pesan belum dibaca / persetujuan). */
+@Composable
+fun CountBadge(count: Int) {
+    if (count <= 0) return
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFFDC2626))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
@@ -428,4 +514,15 @@ fun parseHexColor(value: String, fallback: Color): Color {
     val clean = value.trim().removePrefix("#")
     if (clean.length != 6) return fallback
     return runCatching { Color(("FF$clean").toLong(16)) }.getOrDefault(fallback)
+}
+
+/** Format durasi sesi total, contoh: "2j 15m", "45m", "30d". */
+fun formatSessionDuration(totalSeconds: Long): String {
+    val minutes = totalSeconds / 60
+    return when {
+        minutes < 1 -> "baru saja"
+        minutes < 60 -> "${minutes}m"
+        minutes < 60 * 24 -> "${minutes / 60}j ${minutes % 60}m"
+        else -> "${minutes / (60 * 24)}h"
+    }
 }

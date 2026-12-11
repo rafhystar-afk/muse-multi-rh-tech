@@ -36,7 +36,18 @@ data class AccountRecord(
      *  lain tanpa hasil probe nyata. */
     val weeklyQuotaPercent: Int = -1,
     val quotaResetText: String = "",
-    val quotaMeasuredAtEpochMs: Long = 0L
+    val quotaMeasuredAtEpochMs: Long = 0L,
+    /** Kuota Additional (persen terpakai) dari probe yang sama. -1 = belum
+     *  pernah diukur / tidak tampil di halaman. */
+    val additionalQuotaPercent: Int = -1,
+    /** Nama paket muse.ai (mis. "Pro") bila tampil di halaman Usage. */
+    val planName: String = "",
+    /** Total detik sesi akun ini dibuka (akumulasi dari buka/tutup). */
+    val totalSessionSeconds: Long = 0L,
+    /** Deteksi panel muse.ai di WebView akun (-1 = belum terdeteksi):
+     *  jumlah approval menunggu dan tugas terjadwal. */
+    val panelApprovals: Int = -1,
+    val panelScheduled: Int = -1
 ) {
     val initials: String
         get() = avatarText.trim().take(2).uppercase(Locale.ROOT).ifEmpty {
@@ -153,7 +164,12 @@ class LocalStore(context: Context) {
                     agentSetupStatus = item.optString("agentSetupStatus", "NOT_PREPARED"),
                     weeklyQuotaPercent = item.optInt("weeklyQuotaPercent", -1),
                     quotaResetText = item.optString("quotaResetText", ""),
-                    quotaMeasuredAtEpochMs = item.optLong("quotaMeasuredAtEpochMs", 0L)
+                    quotaMeasuredAtEpochMs = item.optLong("quotaMeasuredAtEpochMs", 0L),
+                    additionalQuotaPercent = item.optInt("additionalQuotaPercent", -1),
+                    planName = item.optString("planName", ""),
+                    totalSessionSeconds = item.optLong("totalSessionSeconds", 0L),
+                    panelApprovals = item.optInt("panelApprovals", -1),
+                    panelScheduled = item.optInt("panelScheduled", -1)
                 )
             }
         }.getOrDefault(emptyList())
@@ -189,6 +205,11 @@ class LocalStore(context: Context) {
             item.put("weeklyQuotaPercent", account.weeklyQuotaPercent)
             item.put("quotaResetText", account.quotaResetText)
             item.put("quotaMeasuredAtEpochMs", account.quotaMeasuredAtEpochMs)
+            item.put("additionalQuotaPercent", account.additionalQuotaPercent)
+            item.put("planName", account.planName)
+            item.put("totalSessionSeconds", account.totalSessionSeconds)
+            item.put("panelApprovals", account.panelApprovals)
+            item.put("panelScheduled", account.panelScheduled)
             output.put(item)
         }
         accountPrefs.edit().putString(ACCOUNTS_KEY, output.toString()).apply()
@@ -303,6 +324,35 @@ class LocalStore(context: Context) {
     fun saveDarkTheme(enabled: Boolean) {
         app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
             .edit().putBoolean("dark_theme", enabled).apply()
+    }
+
+    /** Preferensi v3: pantau pesan latar belakang (badge belum dibaca)
+     *  dan cek update otomatis dari GitHub Releases saat aplikasi dibuka. */
+    fun monitorBackground(): Boolean =
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .getBoolean("monitor_background", true)
+
+    fun saveMonitorBackground(enabled: Boolean) {
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .edit().putBoolean("monitor_background", enabled).apply()
+    }
+
+    fun autoUpdateCheck(): Boolean =
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .getBoolean("auto_update_check", true)
+
+    fun saveAutoUpdateCheck(enabled: Boolean) {
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .edit().putBoolean("auto_update_check", enabled).apply()
+    }
+
+    fun lastUpdateCheckMs(): Long =
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .getLong("last_update_check_ms", 0L)
+
+    fun saveLastUpdateCheckMs(value: Long) {
+        app.getSharedPreferences("ui_preferences", Context.MODE_PRIVATE)
+            .edit().putLong("last_update_check_ms", value).apply()
     }
 
     companion object {

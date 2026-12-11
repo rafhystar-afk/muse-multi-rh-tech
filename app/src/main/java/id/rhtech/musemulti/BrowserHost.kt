@@ -34,9 +34,22 @@ object BrowserHost {
     private val views = mutableMapOf<String, WebView>()
 
     /** Dipanggil saat probe kuota di WebView sebuah akun menemukan angka
-     *  kuota mingguan yang baru: (accountId, persenTerpakai, teksReset). */
-    var onQuota: ((String, Int, String) -> Unit)? = null
-    private val lastQuotaReported = mutableMapOf<String, Int>()
+     *  kuota yang baru: (accountId, weekly%, additional%(-1 bila tak
+     *  tampil), namaPaket, teksReset). Hanya diteruskan bila angkanya
+     *  berubah dari laporan terakhir. */
+    var onQuotaFull: ((String, Int, Int, String, String) -> Unit)? = null
+    private val lastQuotaReported = mutableMapOf<String, String>()
+
+    /** Dipanggil saat panel status muse.ai di WebView akun berubah:
+     *  (accountId, jumlahApproval, jumlahTugasTerjadwal). Jumlah tugas
+     *  terjadwal adalah perkiraan (dihitung dari baris panel, maks 6). */
+    var onPanel: ((String, Int, Int) -> Unit)? = null
+
+    /** Dipanggil saat isi halaman WebView akun yang sedang tidak dibuka
+     *  berubah (balasan baru masuk): (accountId, jumlahPerubahan).
+     *  Ini heuristik — satu balasan panjang bisa menambah lebih dari 1 —
+     *  jadi lencana berarti "ada balasan baru", angkanya perkiraan. */
+    var onUnread: ((String, Int) -> Unit)? = null
 
     val multiProfileSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -102,6 +115,8 @@ object BrowserHost {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             addJavascriptInterface(downloads, "RhTechDownloads")
             addJavascriptInterface(QuotaBridge(account.id), "RhTechQuota")
+            addJavascriptInterface(PanelBridge(account.id), "RhTechPanel")
+            addJavascriptInterface(UnreadBridge(account.id), "RhTechUnread")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -120,6 +135,11 @@ object BrowserHost {
                         // sudah ditampilkan halaman muse.ai di WebView
                         // akun ini sendiri; tidak ada panggilan jaringan.
                         view.evaluateJavascript(QUOTA_PROBE_JS, null)
+                        // Pengamat latar: panel status (approval +
+                        // tugas terjadwal) dan perubahan isi halaman
+                        // (lencana pesan belum dibaca). Interval 3 detik,
+                        // hanya di WebView yang masih hangat.
+                        view.evaluateJavascript(WATCH_JS, null)
                     }
                 }
             }
@@ -158,6 +178,15 @@ object BrowserHost {
         return view
     }
 
+    /** Mengosongkan hitungan pesan belum dibaca akun itu (dipanggil saat
+     *  akun dibuka). */
+    fun resetUnread(accountId: String) {
+        views[accountId]?.evaluateJavascript(
+            "if(window.__rhUnreadReset) window.__rhUnreadReset();",
+            null
+        )
+    }
+
     fun forget(accountId: String) {
         lastQuotaReported.remove(accountId)
         resetSession(accountId)
@@ -176,23 +205,56 @@ object BrowserHost {
      *  Hanya diteruskan bila angkanya berubah dari laporan terakhir. */
     private class QuotaBridge(private val accountId: String) {
         @JavascriptInterface
-        fun report(percent: Int, resetText: String) {
-            val pct = percent.coerceIn(0, 100)
-            if (lastQuotaReported[accountId] == pct) return
-            lastQuotaReported[accountId] = pct
-            val callback = onQuota ?: return
+        fun reportFull(weekly: Int, additional: Int, plan: String, resetText: String) {
+            val key = "$weekly|$additional|$plan|$resetText"
+            if (lastQuotaReported[accountId] == key) return
+            lastQuotaReported[accountId] = key
+            val callback = onQuotaFull ?: return
             Handler(Looper.getMainLooper()).post {
-                callback(accountId, pct, resetText)
+                callback(
+                    accountId,
+                    weekly.coerceIn(0, 100),
+                    additional.coerceIn(-1, 100),
+                    plan,
+                    resetText
+                )
             }
         }
     }
 
-    /** Membaca angka kuota mingguan dari teks yang sudah tampil di halaman
-     *  muse.ai (bagian Usage), dengan cara yang sama seperti aplikasi lama:
-     *  potong teks dari baris "Usage" sampai "Additional tokens", lalu ambil
-     *  "N% used" pertama di potongan itu. Mengembalikan null (tidak
-     *  memanggil report) bila halaman tidak menampilkan kuota — akun yang
-     *  belum login atau halamannya berubah tetap "belum diukur". */
+    /** Menerima hasil deteksi panel status muse.ai (approval + tugas
+     *  terjadwal). Hanya diteruskan bila angkanya berubah. */
+    private class PanelBridge(private val accountId: String) {
+        @JavascriptInterface
+        fun report(approvals: Int, scheduled: Int) {
+            val callback = onPanel ?: return
+            Handler(Looper.getMainLooper()).post {
+                callback(accountId, approvals.coerceIn(0, 99), scheduled.coerceIn(0, 6))
+            }
+        }
+    }
+
+    /** Menerima hitungan perubahan isi halaman (balasan baru) dari
+     *  WebView akun yang sedang tidak dibuka. */
+    private class UnreadBridge(private val accountId: String) {
+        @JavascriptInterface
+        fun report(count: Int) {
+            val callback = onUnread ?: return
+            Handler(Looper.getMainLooper()).post {
+                callback(accountId, count.coerceIn(0, 99))
+            }
+        }
+    }
+
+    /** Membaca angka kuota mingguan DAN Additional dari teks yang sudah
+     *  tampil di halaman muse.ai (bagian Usage), dengan cara yang sama
+     *  seperti aplikasi lama: potong teks dari baris "Usage", ambil
+     *  "N% used" pertama sebelum "Additional tokens" sebagai Weekly, dan
+     *  "N% used" pertama sesudahnya sebagai Additional. Nama paket dicari
+     *  dari baris "Plan: X" atau kata paket yang berdiri sendiri di
+     *  potongan Usage. Tidak memanggil report bila halaman tidak
+     *  menampilkan kuota — akun yang belum login atau halamannya berubah
+     *  tetap "belum diukur". */
     private const val QUOTA_PROBE_JS = """
         (function() {
           try {
@@ -219,9 +281,85 @@ object BrowserHost {
             var weeklyText = (addIdx >= 0 ? block.slice(0, addIdx) : block).join('\n');
             var m = weeklyText.match(/(\d{1,3})\s*%\s*used/i);
             if (!m) return;
+            var additional = -1;
+            if (addIdx >= 0) {
+              var am = block.slice(addIdx).join('\n').match(/(\d{1,3})\s*%\s*used/i);
+              if (am) additional = parseInt(am[1], 10);
+            }
+            var plan = '';
+            var pm = weeklyText.match(/plan\s*:\s*([A-Za-z ]+)/i);
+            if (pm) { plan = pm[1].trim(); }
+            else {
+              for (var p = 0; p < Math.min(block.length, 8); p++) {
+                if (/^(pro|free|max|team|enterprise|plus)$/i.test(block[p])) { plan = block[p]; break; }
+              }
+            }
             var r = weeklyText.match(/weekly\s+limit\s+resets?(?:\s+on)?\s+([^\n]+)/i);
-            window.RhTechQuota.report(parseInt(m[1], 10), r ? r[1].trim() : '');
+            window.RhTechQuota.reportFull(parseInt(m[1], 10), additional, plan, r ? r[1].trim() : '');
           } catch (e) {}
+        })();
+    """
+
+    /** Pengamat latar (ditulis bersih, ide umum dari riset referensi):
+     *  tiap 3 detik memeriksa panel status muse.ai (jumlah approval dan
+     *  tugas terjadwal) dan perubahan isi halaman (balasan baru). Hitungan
+     *  balasan dibatasi paling cepat +1 tiap 20 detik agar satu balasan
+     *  yang mengalir (streaming) tidak menambah puluhan. Semua laporan
+     *  hanya diteruskan bila nilainya berubah. */
+    private const val WATCH_JS = """
+        (() => {
+          if (window.__rhTechWatch) return;
+          window.__rhTechWatch = true;
+          function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return h; }
+          var lastHash = null;
+          var unread = 0;
+          var lastUnreadAt = 0;
+          var lastPanel = '';
+          function tick() {
+            try {
+              var body = document.body;
+              if (!body) return;
+              var text = body.innerText || '';
+              var h = hash(text);
+              if (lastHash === null) { lastHash = h; }
+              else if (h !== lastHash) {
+                lastHash = h;
+                var now = Date.now();
+                if (now - lastUnreadAt > 20000) {
+                  lastUnreadAt = now;
+                  unread = Math.min(unread + 1, 99);
+                  if (window.RhTechUnread) window.RhTechUnread.report(unread);
+                }
+              }
+              var panel = document.querySelector('[data-testid="hatch-status-panel-sliding-surface"]');
+              if (panel) {
+                var pt = panel.innerText || '';
+                var am = pt.match(/Approvals?\s*\((\d+)\)/i);
+                var approvals = am ? parseInt(am[1], 10) : 0;
+                var scheduled = 0;
+                var idx = pt.search(/Scheduled tasks/i);
+                if (idx >= 0) {
+                  var tail = pt.slice(idx).split(/\n/).map(function(s) { return s.trim(); }).filter(Boolean);
+                  for (var i = 1; i < tail.length && scheduled < 6; i++) {
+                    if (/^see all/i.test(tail[i])) break;
+                    scheduled++;
+                  }
+                }
+                var key = approvals + '/' + scheduled;
+                if (key !== lastPanel) {
+                  lastPanel = key;
+                  if (window.RhTechPanel) window.RhTechPanel.report(approvals, scheduled);
+                }
+              }
+            } catch (e) {}
+          }
+          window.__rhUnreadReset = function() {
+            unread = 0;
+            lastHash = null;
+            if (window.RhTechUnread) window.RhTechUnread.report(0);
+          };
+          setInterval(tick, 3000);
+          tick();
         })();
     """
 
