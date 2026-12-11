@@ -12,8 +12,8 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30003
-        versionName = "3.0.0-alpha.3"
+        versionCode = 30004
+        versionName = "3.0.0-alpha.4"
     }
 
     signingConfigs {

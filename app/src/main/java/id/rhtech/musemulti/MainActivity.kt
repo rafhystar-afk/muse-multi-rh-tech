@@ -7,6 +7,7 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,6 +93,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -348,9 +350,11 @@ private fun AppRoot(store: LocalStore) {
                 else -> Scaffold(
                     containerColor = colors.canvas,
                     bottomBar = {
-                        // Dock v3 (referensi): pil putih mengambang,
-                        // tab aktif berupa pil navy berisi ikon + label.
-                        FloatingPillDock(
+                        // Bilah bawah v3.0.0-alpha.4: lebar penuh, sudut
+                        // atas membulat 24dp, 5 slot tetap sama lebar.
+                        // Slot tidak berubah ukuran/posisi saat diklik —
+                        // hanya warna lingkaran dan label yang berubah.
+                        StaticBottomBar(
                             dark = dark,
                             destination = destination,
                             unreadTotal = totalUnread,
@@ -491,98 +495,97 @@ private fun DockIcon(
     }
 }
 
+/** Slot bilah bawah: lingkaran 48dp + label di bawahnya. Ukuran
+ *  lingkaran dan label SELALU sama — saat dipilih, yang berubah
+ *  HANYA warna (animasi warna singkat, tanpa perubahan tata letak).
+ *  Label memakai satu ukuran (10sp) dan satu bobot agar tidak ada
+ *  yang bergeser saat tab diklik. */
 @Composable
-private fun DockTab(
+private fun BottomBarSlot(
     dark: Boolean,
     dest: Destination,
     selected: Boolean,
     badge: Int,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = palette(dark)
-    if (selected) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = colors.navy,
-            modifier = modifier.clickable(onClick = onClick)
+    val circleFill by animateColorAsState(
+        if (selected) colors.navy else colors.lightBlue,
+        label = "barCircle"
+    )
+    val iconTint by animateColorAsState(
+        if (selected) Color.White
+        else if (dark) colors.accentBlue else colors.navy,
+        label = "barIcon"
+    )
+    val labelColor by animateColorAsState(
+        if (selected) {
+            if (dark) colors.accentBlue else colors.navy
+        } else {
+            colors.muted
+        },
+        label = "barLabel"
+    )
+    Column(
+        Modifier
+            .weight(1f)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(circleFill),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DockIcon(dark, dest, Color.White, 20, badge)
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    dest.label,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            DockIcon(dark, dest, iconTint, 24, badge)
         }
-    } else {
-        Column(
-            modifier
-                .clickable(onClick = onClick)
-                .padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            DockIcon(dark, dest, colors.muted, 22, badge)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                dest.label,
-                color = colors.muted,
-                fontSize = 10.sp,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            dest.label,
+            color = labelColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
-/** Dock pil mengambang 5 tab (gaya referensi): permukaan putih,
- *  sudut 28dp, bayangan lembut; tab aktif = pil navy. */
+/** Bilah bawah v3.0.0-alpha.4 (menggantikan dock pil mengambang v3):
+ *  lebar penuh, putih, sudut atas membulat 24dp, bayangan lembut
+ *  ke atas, 5 slot TETAP sama lebar. Tidak ada slot yang mengembang
+ *  atau bergeser saat tab diklik. */
 @Composable
-private fun FloatingPillDock(
+private fun StaticBottomBar(
     dark: Boolean,
     destination: Destination,
     unreadTotal: Int,
     onDestination: (Destination) -> Unit
 ) {
     val colors = palette(dark)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.canvas)
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp)
+    Surface(
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = colors.card,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.card,
-            shadowElevation = 8.dp,
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Destination.values().forEach { dest ->
-                    val selected = destination == dest
-                    DockTab(
-                        dark = dark,
-                        dest = dest,
-                        selected = selected,
-                        badge = if (dest == Destination.HOME) unreadTotal else 0,
-                        modifier = if (selected) Modifier else Modifier.weight(1f),
-                        onClick = { onDestination(dest) }
-                    )
-                }
+            Destination.values().forEach { dest ->
+                BottomBarSlot(
+                    dark = dark,
+                    dest = dest,
+                    selected = destination == dest,
+                    badge = if (dest == Destination.HOME) unreadTotal else 0,
+                    onClick = { onDestination(dest) }
+                )
             }
         }
     }
@@ -603,7 +606,7 @@ private fun BrowserScreen(
     }
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -727,7 +730,7 @@ private fun HomeScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -805,8 +808,8 @@ private fun HomeScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (updateInfo != null) {
                     item {
@@ -944,12 +947,14 @@ private fun HomeScreen(
                         }
                     }
                 }
+                // Jeda seksi 16dp (12dp spacedBy + 4dp): hero -> kuota.
+                item { Spacer(Modifier.height(4.dp)) }
                 // Kartu ringkasan kuota (gaya "Health Overview").
                 // Daftar akun ada di bawah pada halaman yang sama, jadi
                 // kartu ini tidak lagi membuka halaman lain.
                 item {
                     LightBlueCard(dark) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     "Ringkasan Kuota",
@@ -1008,7 +1013,8 @@ private fun HomeScreen(
                                             "${account.weeklyQuotaPercent}%",
                                             color = colors.ink,
                                             fontSize = 22.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            style = tabularStyle
                                         )
                                     }
                                 }
@@ -1032,6 +1038,8 @@ private fun HomeScreen(
                         }
                     }
                 }
+                // Jeda seksi 16dp: kuota -> Akses Cepat.
+                item { Spacer(Modifier.height(4.dp)) }
                 // Quick Access 4 lingkaran (gaya referensi).
                 item {
                     NovuCard(dark) {
@@ -1084,6 +1092,8 @@ private fun HomeScreen(
                 // Daftar kartu agent (dulu tab Akun; kini bagian dari
                 // Beranda). Ketuk kartu -> layar detail (di sana ada SATU
                 // tombol "Buka"). Tidak ada tombol "Buka" di kartu.
+                // Jeda seksi 16dp: Akses Cepat -> daftar akun.
+                item { Spacer(Modifier.height(4.dp)) }
                 item {
                     SectionTitle(dark, "Akun", "${accounts.size} akun Muse")
                 }
@@ -1105,7 +1115,7 @@ private fun HomeScreen(
                     val warm = BrowserHost.warmIds().contains(account.id)
                     val unread = unreadCounts[account.id] ?: 0
                     NovuCard(dark, onClick = { onOpenDetail(account) }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(contentAlignment = Alignment.Center) {
                                     AvatarBadge(account.initials, accent, 48)
@@ -1188,7 +1198,8 @@ private fun HomeScreen(
                                     },
                                 color = colors.ink,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                style = tabularStyle
                             )
                             if (account.panelApprovals >= 0 || account.panelScheduled >= 0) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1353,7 +1364,12 @@ private fun QuickAccessItem(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            // Tinggi label disamakan (2 baris) supaya keempat lingkaran
+            // tetap sejajar meski ada label yang membungkus — seperti
+            // "Symptoms Checker" di gambar referensi.
+            modifier = Modifier.height(30.dp)
         )
     }
 }
@@ -1378,8 +1394,8 @@ private fun AccountDialog(
         title = { Text(title) },
         text = {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.height(520.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.heightIn(max = 520.dp)
             ) {
                 item { TextFieldBox(dark, label, { label = it }, "Nama akun") }
                 item {
@@ -1500,7 +1516,7 @@ private fun AccountDetailScreen(
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -1520,8 +1536,8 @@ private fun AccountDetailScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1663,7 +1679,7 @@ private fun AccountDetailScreen(
             }
             item {
                 NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle(
                             dark, "Ruang Kerja",
                             "Satu sakelar ini sama dengan sakelar di Peserta."
@@ -1765,7 +1781,7 @@ private fun AccountDetailScreen(
             }
             item {
                 NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle(dark, "Kelola")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
@@ -1919,10 +1935,15 @@ private fun MonitorScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item { PageTitle(dark, "Monitor", "Kinerja, kuota & aktivitas") }
+                item {
+                    PageTitle(
+                        dark, "Monitor", "Kinerja, kuota & aktivitas",
+                        Modifier.padding(vertical = 8.dp)
+                    )
+                }
                 // Kartu Performa & Koneksi.
                 item {
                     NovuCard(dark) {
@@ -1941,7 +1962,8 @@ private fun MonitorScreen(
                                         color = colors.ink,
                                         fontSize = 30.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        style = tabularStyle
                                     )
                                     Text(
                                         when {
@@ -1970,7 +1992,8 @@ private fun MonitorScreen(
                                         color = colors.ink,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        style = tabularStyle
                                     )
                                 }
                             }
@@ -2128,7 +2151,7 @@ private fun MonitorScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         AvatarBadge(account.initials, accent, 44)
-                                        Spacer(Modifier.width(10.dp))
+                                        Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically
@@ -2339,10 +2362,15 @@ private fun SessionsScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item { PageTitle(dark, "Sesi", "Tab di RAM & cookie") }
+                item {
+                    PageTitle(
+                        dark, "Sesi", "Tab di RAM & cookie",
+                        Modifier.padding(vertical = 8.dp)
+                    )
+                }
                 // Kartu Sesi & RAM.
                 item {
                     NovuCard(dark) {
@@ -2352,7 +2380,8 @@ private fun SessionsScreen(
                                 "${warmIds.size} Tab di RAM",
                                 color = colors.ink,
                                 fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                style = tabularStyle
                             )
                             Text(
                                 "Heap ${telemetry?.heapUsedMb ?: "…"} / " +
@@ -2395,7 +2424,7 @@ private fun SessionsScreen(
                                             accentColor(account.accentId),
                                             40
                                         )
-                                        Spacer(Modifier.width(10.dp))
+                                        Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 account.label,
@@ -2442,7 +2471,7 @@ private fun SessionsScreen(
                                         accentColor(account.accentId),
                                         40
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             account.label,
@@ -2704,8 +2733,8 @@ private fun WorkspaceScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (config.legacyCompatibilityMode) {
                         item {
@@ -2914,8 +2943,8 @@ private fun WorkspaceScreen(
                         .background(colors.canvas)
                 ) {
                     LazyColumn(
-                        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(sortedApprovals, key = { "approval-${it.id}" }) { approval ->
                             ApprovalCard(
@@ -3281,7 +3310,7 @@ private fun FileCard(
                     tint = colors.navy,
                     modifier = Modifier.size(28.dp)
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         message.fileName.ifBlank { "Berkas Drive" },
@@ -3333,7 +3362,7 @@ private fun ApprovalCard(
                     parseHexColor(requester?.colorHex ?: "", colors.navy),
                     36
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         (requester?.displayName ?: approval.requesterMemberId).uppercase(),
@@ -3430,7 +3459,7 @@ private fun ChoiceOptionCard(
                 ) {
                     Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     option.label,
                     color = colors.ink,
@@ -3581,7 +3610,7 @@ private fun TasksScreen(
                     val steps = stepsByTask[task.id].orEmpty()
                     val doneSteps = steps.count { it.isDone }
                     NovuCard(dark) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -3998,7 +4027,7 @@ private fun OwnerScreen(
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -4018,10 +4047,15 @@ private fun OwnerScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { PageTitle(dark, "Profil Owner", config.owner.callName) }
+            item {
+                PageTitle(
+                    dark, "Profil Owner", config.owner.callName,
+                    Modifier.padding(vertical = 8.dp)
+                )
+            }
             item {
                 NovuCard(dark) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4235,7 +4269,7 @@ private fun OwnerScreen(
                                         accentColor(account.accentId),
                                         40
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             account.label,
@@ -4654,7 +4688,7 @@ private fun ParticipantsScreen(
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -4674,13 +4708,16 @@ private fun ParticipantsScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        PageTitle(dark, "Peserta", "Paket agent otomatis")
+                        PageTitle(
+                            dark, "Peserta", "Paket agent otomatis",
+                            Modifier.padding(vertical = 8.dp)
+                        )
                     }
                     OutlinedButton(onClick = { refreshTick++ }) {
                         Text("Muat ulang status", fontWeight = FontWeight.Bold)
@@ -4729,7 +4766,7 @@ private fun ParticipantsScreen(
                 }
                 val accent = accentColor(account.accentId)
                 NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AvatarBadge(account.initials, accent, 48)
                             Spacer(Modifier.width(12.dp))

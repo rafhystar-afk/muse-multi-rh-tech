@@ -60,6 +60,17 @@ val Poppins = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold)
 )
 
+/** Token kerapihan v3.0.0-alpha.4 (prinsip editorial peraja; warna dan
+ *  font tetap v3): gutter halaman 16dp, jarak antar seksi 16dp,
+ *  jarak antar kartu 12dp. Dipakai seragam di semua halaman. */
+val PageGutter = 16.dp
+val SectionSpace = 16.dp
+val CardSpace = 12.dp
+
+/** Angka tabular: semua digit sama lebar, jadi angka kuota dan
+ *  statistik tidak bergeser saat nilainya berubah. */
+val tabularStyle = TextStyle(fontFeatureSettings = "tnum")
+
 data class Palette(
     val canvas: Color,
     val card: Color,
@@ -167,14 +178,20 @@ fun RhTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 /** Judul halaman gaya referensi: judul besar tebal + subtitle abu-abu,
- *  tanpa logo dan tanpa tombol header. */
+ *  tanpa logo dan tanpa tombol header. Padding horizontal mengikuti
+ *  gutter halaman (16dp); bila dipakai di dalam LazyColumn yang
+ *  sudah punya gutter, pemanggil mengoper modifier tanpa padding
+ *  horizontal agar judul tidak menjorok dua kali. */
 @Composable
-fun PageTitle(dark: Boolean, title: String, subtitle: String? = null) {
+fun PageTitle(
+    dark: Boolean,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+) {
     val colors = palette(dark)
     Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+        modifier.then(Modifier.fillMaxWidth())
     ) {
         Text(
             title,
@@ -300,7 +317,8 @@ fun QuotaBar(
                 "$percent% terpakai",
                 color = colors.ink,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                style = tabularStyle
             )
         }
         LinearProgressIndicator(
@@ -569,7 +587,8 @@ fun CapsuleBarChart(
                     if (count > 0) count.toString() else "",
                     color = colors.muted,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    style = tabularStyle
                 )
                 Box(
                     Modifier
@@ -604,7 +623,8 @@ fun StatTile(dark: Boolean, label: String, value: String, modifier: Modifier = M
                 color = colors.ink,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                style = tabularStyle
             )
             Text(label, color = colors.muted, fontSize = 11.sp, maxLines = 1)
         }
