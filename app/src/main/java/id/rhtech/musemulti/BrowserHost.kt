@@ -67,6 +67,38 @@ object BrowserHost {
         }
     }
 
+    /** Membebaskan SEMUA WebView hangat sekaligus (login tetap
+     *  tersimpan). Satu-satunya "Bebaskan semua" ada di Monitoring. */
+    fun releaseAll() {
+        warmIds().forEach { release(it) }
+    }
+
+    /** Memicu probe kuota akun itu sekarang: bila WebView-nya hangat,
+     *  jalankan probe di dalamnya; bila belum hangat, buat WebView-nya
+     *  (probe jalan saat halaman selesai dimuat, seperti biasa). */
+    fun syncQuota(context: Context, account: AccountRecord) {
+        val existing = views[account.id]
+        if (existing != null) {
+            existing.evaluateJavascript(QUOTA_PROBE_JS, null)
+        } else {
+            viewFor(context, account)
+        }
+    }
+
+    /** true bila profil akun ini menyimpan cookie muse.ai. Dengan
+     *  multi-profile, cookie diperiksa per profil; tanpa itu, cookie
+     *  WebView bersama yang diperiksa (berlaku semua akun). */
+    fun hasCookies(accountId: String): Boolean = runCatching {
+        if (multiProfileSupported) {
+            val profile = ProfileStore.getInstance().getProfile(accountId)
+            profile?.cookieManager?.getCookie("https://muse.ai")
+                ?.isNotBlank() == true
+        } else {
+            CookieManager.getInstance().getCookie("https://muse.ai")
+                ?.isNotBlank() == true
+        }
+    }.getOrDefault(false)
+
     /** Mereset sesi akun: WebView dihancurkan, cookie + storage profil
      *  akun itu dihapus, dan profilnya dihapus. Tanpa multi-profile,
      *  cookie/storage WebView bersama ikut terhapus (berlaku semua akun). */

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,13 +109,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** v3: hanya 4 tab (Monitor & Sesi dihapus; isinya pindah ke Beranda
- *  dan layar detail agent). */
+/** v3.0.0-alpha.2: Beranda + Akun digabung jadi 1 menu; tab baru
+ *  Monitoring (gabungan Monitor + Sesi + RAM). */
 private enum class Destination(val label: String) {
     HOME("Beranda"),
-    ACCOUNTS("Akun"),
     WORKSPACE("Ruang Kerja"),
-    TASKS("Tugas")
+    TASKS("Tugas"),
+    MONITORING("Monitoring")
 }
 
 private fun greetingFor(hour: Int): String = when (hour) {
@@ -135,7 +136,6 @@ private fun AppRoot(store: LocalStore) {
     var workspaceReturn by remember { mutableStateOf(false) }
     var showOwner by remember { mutableStateOf(false) }
     var showParticipants by remember { mutableStateOf(false) }
-    var pendingAddAccount by remember { mutableStateOf(false) }
     var pendingCreateTask by remember { mutableStateOf(false) }
     // Lencana pesan belum dibaca per akun (di memori saja; hilang saat
     // akun dibuka; dihitung dari perubahan isi WebView latar).
@@ -173,6 +173,8 @@ private fun AppRoot(store: LocalStore) {
         persistAccounts(
             accounts.map { if (it.id == account.id) updated else it }
         )
+        // Catat buka hari ini untuk grafik "Aktivitas 7 Hari".
+        store.recordDailyOpen()
         sessionStarts[account.id] = System.currentTimeMillis()
         unreadCounts[account.id] = 0
         BrowserHost.resetUnread(account.id)
@@ -366,18 +368,14 @@ private fun AppRoot(store: LocalStore) {
                                 accounts = accounts,
                                 config = config,
                                 unreadTotal = totalUnread,
+                                unreadCounts = unreadCounts,
                                 updateInfo = updateInfo,
                                 updateChecking = updateChecking,
                                 updateNotice = updateNotice,
                                 onOpenOwner = { showOwner = true },
                                 onOpenWorkspace = { destination = Destination.WORKSPACE },
-                                onOpenAccounts = { destination = Destination.ACCOUNTS },
                                 onOpenTasks = { destination = Destination.TASKS },
                                 onOpenParticipants = { showParticipants = true },
-                                onAddAccount = {
-                                    pendingAddAccount = true
-                                    destination = Destination.ACCOUNTS
-                                },
                                 onCreateTask = {
                                     pendingCreateTask = true
                                     destination = Destination.TASKS
@@ -390,20 +388,11 @@ private fun AppRoot(store: LocalStore) {
                                             context, info
                                         )
                                     }
-                                }
-                            )
-                            Destination.ACCOUNTS -> AccountsScreen(
-                                dark = dark,
-                                store = store,
-                                accounts = accounts,
-                                config = config,
-                                unreadCounts = unreadCounts,
-                                pendingAddAccount = pendingAddAccount,
-                                onPendingAddConsumed = { pendingAddAccount = false },
-                                onAccountsChange = ::persistAccounts,
+                                },
                                 onOpenDetail = { account ->
                                     detailAccountId = account.id
-                                }
+                                },
+                                onAccountsChange = ::persistAccounts
                             )
                             Destination.WORKSPACE -> WorkspaceScreen(
                                 dark = dark,
@@ -421,6 +410,19 @@ private fun AppRoot(store: LocalStore) {
                                 pendingCreateTask = pendingCreateTask,
                                 onPendingCreateConsumed = { pendingCreateTask = false },
                                 onOpenOwner = { showOwner = true }
+                            )
+                            Destination.MONITORING -> MonitoringScreen(
+                                dark = dark,
+                                store = store,
+                                accounts = accounts,
+                                unreadCounts = unreadCounts,
+                                openAccountId = openAccountId,
+                                sessionStarts = sessionStarts,
+                                onOpenDetail = { account ->
+                                    detailAccountId = account.id
+                                },
+                                onAccountsChange = ::persistAccounts,
+                                onCloseBrowser = { closeBrowser() }
                             )
                         }
                     }
@@ -452,16 +454,16 @@ private fun DockIcon(
                 Icons.Filled.Home, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
-            Destination.ACCOUNTS -> Icon(
-                Icons.Filled.Group, contentDescription = null,
-                tint = tint, modifier = Modifier.size(sizeDp.dp)
-            )
             Destination.WORKSPACE -> Icon(
                 Icons.Filled.Forum, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
             Destination.TASKS -> Icon(
                 Icons.Filled.AssignmentTurnedIn, contentDescription = null,
+                tint = tint, modifier = Modifier.size(sizeDp.dp)
+            )
+            Destination.MONITORING -> Icon(
+                Icons.Filled.Speed, contentDescription = null,
                 tint = tint, modifier = Modifier.size(sizeDp.dp)
             )
         }
@@ -564,7 +566,7 @@ private fun FloatingPillDock(
                         dark = dark,
                         dest = dest,
                         selected = selected,
-                        badge = if (dest == Destination.ACCOUNTS) unreadTotal else 0,
+                        badge = if (dest == Destination.HOME) unreadTotal else 0,
                         modifier = if (selected) Modifier else Modifier.weight(1f),
                         onClick = { onDestination(dest) }
                     )
@@ -647,10 +649,12 @@ private fun BrowserScreen(
     }
 }
 
-/** Beranda v3 (gaya layar 1 referensi): sapaan + avatar Bos + lonceng,
- *  kartu hero navy = tugas berikutnya, kartu biru muda = ringkasan
- *  kuota, Quick Access 4 lingkaran. Satu-satunya tempat refresh manual
- *  adalah tarik-untuk-menyegarkan di halaman ini. */
+/** Beranda v3.0.0-alpha.2 (gaya layar 1 referensi + daftar agent):
+ *  sapaan + avatar Bos + lonceng, kartu hero navy = tugas berikutnya,
+ *  kartu biru muda = ringkasan kuota, Quick Access 4 lingkaran, lalu
+ *  DAFTAR KARTU AGENT (dulu tab Akun; kini bagian dari Beranda).
+ *  Satu-satunya tempat refresh manual adalah tarik-untuk-menyegarkan
+ *  di halaman ini. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
@@ -659,19 +663,20 @@ private fun HomeScreen(
     accounts: List<AccountRecord>,
     config: WorkspaceRecord,
     unreadTotal: Int,
+    unreadCounts: Map<String, Int>,
     updateInfo: ReleaseInfo?,
     updateChecking: Boolean,
     updateNotice: String?,
     onOpenOwner: () -> Unit,
     onOpenWorkspace: () -> Unit,
-    onOpenAccounts: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenParticipants: () -> Unit,
-    onAddAccount: () -> Unit,
     onCreateTask: () -> Unit,
     onCheckUpdate: () -> Unit,
     onClearUpdateNotice: () -> Unit,
-    onInstallUpdate: (ReleaseInfo) -> Unit
+    onInstallUpdate: (ReleaseInfo) -> Unit,
+    onOpenDetail: (AccountRecord) -> Unit,
+    onAccountsChange: (List<AccountRecord>) -> Unit
 ) {
     val colors = palette(dark)
     val scope = rememberCoroutineScope()
@@ -680,6 +685,10 @@ private fun HomeScreen(
     var pendingApprovals by remember { mutableStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Dialog tambah/ubah/hapus akun (dulu di tab Akun).
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<AccountRecord?>(null) }
+    var deleting by remember { mutableStateOf<AccountRecord?>(null) }
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val callName = config.owner.callName.ifBlank { "Bos" }
 
@@ -907,8 +916,10 @@ private fun HomeScreen(
                     }
                 }
                 // Kartu ringkasan kuota (gaya "Health Overview").
+                // Daftar akun ada di bawah pada halaman yang sama, jadi
+                // kartu ini tidak lagi membuka halaman lain.
                 item {
-                    LightBlueCard(dark, onClick = onOpenAccounts) {
+                    LightBlueCard(dark) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -1008,7 +1019,7 @@ private fun HomeScreen(
                             ) {
                                 QuickAccessItem(
                                     dark, Icons.Filled.Add, "Tambah Akun",
-                                    onClick = onAddAccount
+                                    onClick = { creating = true }
                                 )
                                 QuickAccessItem(
                                     dark, Icons.Filled.Group, "Ikut Ruang Kerja",
@@ -1037,6 +1048,153 @@ private fun HomeScreen(
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+                // Daftar kartu agent (dulu tab Akun; kini bagian dari
+                // Beranda). Ketuk kartu -> layar detail (di sana ada SATU
+                // tombol "Buka"). Tidak ada tombol "Buka" di kartu.
+                item {
+                    SectionTitle(dark, "Akun", "${accounts.size} akun Muse")
+                }
+                item {
+                    GhostButton(dark, "+ Tambah Akun") { creating = true }
+                }
+                if (accounts.isEmpty()) {
+                    item {
+                        NovuCard(dark) {
+                            Text(
+                                "Belum ada akun. Tambahkan akun pertama Anda.",
+                                color = colors.muted
+                            )
+                        }
+                    }
+                }
+                items(accounts, key = { it.id }) { account ->
+                    val accent = accentColor(account.accentId)
+                    val warm = BrowserHost.warmIds().contains(account.id)
+                    val unread = unreadCounts[account.id] ?: 0
+                    NovuCard(dark, onClick = { onOpenDetail(account) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AvatarBadge(account.initials, accent, 48)
+                                    if (unread > 0) {
+                                        Box(
+                                            Modifier.align(Alignment.TopEnd)
+                                        ) { CountBadge(unread) }
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            account.label,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 17.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Pill(
+                                            dark,
+                                            when {
+                                                warm -> "Online"
+                                                account.openCount > 0 -> "Pernah dibuka"
+                                                else -> "Baru"
+                                            },
+                                            fill = when {
+                                                warm -> colors.softGreen
+                                                account.openCount > 0 -> colors.lightBlue
+                                                else -> colors.softAmber
+                                            },
+                                            ink = when {
+                                                warm -> colors.green
+                                                account.openCount > 0 -> colors.navy
+                                                else -> colors.amber
+                                            }
+                                        )
+                                    }
+                                    Text(
+                                        account.workspaceRole,
+                                        color = colors.muted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { editing = account },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = "Ubah akun",
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { deleting = account },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = "Hapus akun",
+                                        tint = colors.red,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                "${account.openCount}x dibuka • ${account.lastOpenedText}" +
+                                    if (account.totalSessionSeconds > 0) {
+                                        " • Total sesi " +
+                                            formatSessionDuration(account.totalSessionSeconds)
+                                    } else {
+                                        ""
+                                    },
+                                color = colors.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (account.panelApprovals >= 0 || account.panelScheduled >= 0) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (account.panelApprovals > 0) {
+                                        Pill(
+                                            dark, "Approval ${account.panelApprovals}",
+                                            colors.softAmber, colors.amber
+                                        )
+                                    }
+                                    if (account.panelScheduled > 0) {
+                                        Pill(
+                                            dark, "Terjadwal ${account.panelScheduled}",
+                                            colors.lightBlue, colors.navy
+                                        )
+                                    }
+                                }
+                            }
+                            if (account.weeklyQuotaPercent >= 0) {
+                                QuotaBar(
+                                    dark,
+                                    label = "Kuota mingguan" +
+                                        if (account.additionalQuotaPercent >= 0) {
+                                            " • Add ${account.additionalQuotaPercent}%"
+                                        } else {
+                                            ""
+                                        },
+                                    percent = account.weeklyQuotaPercent,
+                                    resetText = account.quotaResetText.ifBlank { null }
+                                )
+                            } else {
+                                Text(
+                                    "Kuota belum diukur",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
                     }
@@ -1073,226 +1231,6 @@ private fun HomeScreen(
                                     "Akun dapat berbagi data masuk.",
                                 color = colors.ink,
                                 fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickAccessItem(
-    dark: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    val colors = palette(dark)
-    Column(
-        Modifier
-            .clickable(onClick = onClick)
-            .width(72.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(colors.lightBlue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = colors.navy,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-        Text(
-            label,
-            color = colors.ink,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/** Halaman Akun v3: daftar kartu agent. Ketuk kartu -> layar detail
- *  (di sana ada SATU tombol "Buka"). Tidak ada tombol "Buka" di kartu,
- *  tidak ada filter bar, tidak ada "Pilih semua", tidak ada kartu
- *  Profil Owner di sini (masuk lewat avatar di Beranda). */
-@Composable
-private fun AccountsScreen(
-    dark: Boolean,
-    store: LocalStore,
-    accounts: List<AccountRecord>,
-    config: WorkspaceRecord,
-    unreadCounts: Map<String, Int>,
-    pendingAddAccount: Boolean,
-    onPendingAddConsumed: () -> Unit,
-    onAccountsChange: (List<AccountRecord>) -> Unit,
-    onOpenDetail: (AccountRecord) -> Unit
-) {
-    val colors = palette(dark)
-    var editing by remember { mutableStateOf<AccountRecord?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<AccountRecord?>(null) }
-
-    LaunchedEffect(pendingAddAccount) {
-        if (pendingAddAccount) {
-            creating = true
-            onPendingAddConsumed()
-        }
-    }
-
-    Box(Modifier.fillMaxSize().background(colors.canvas)) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item { PageTitle(dark, "Akun", "${accounts.size} akun Muse") }
-            item {
-                GhostButton(dark, "+ Tambah Akun") { creating = true }
-            }
-            if (accounts.isEmpty()) {
-                item {
-                    NovuCard(dark) {
-                        Text(
-                            "Belum ada akun. Tambahkan akun pertama Anda.",
-                            color = colors.muted
-                        )
-                    }
-                }
-            }
-            items(accounts, key = { it.id }) { account ->
-                val accent = accentColor(account.accentId)
-                val warm = BrowserHost.warmIds().contains(account.id)
-                val unread = unreadCounts[account.id] ?: 0
-                NovuCard(dark, onClick = { onOpenDetail(account) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(contentAlignment = Alignment.Center) {
-                                AvatarBadge(account.initials, accent, 48)
-                                if (unread > 0) {
-                                    Box(
-                                        Modifier.align(Alignment.TopEnd)
-                                    ) { CountBadge(unread) }
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        account.label,
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 17.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Pill(
-                                        dark,
-                                        when {
-                                            warm -> "Online"
-                                            account.openCount > 0 -> "Pernah dibuka"
-                                            else -> "Baru"
-                                        },
-                                        fill = when {
-                                            warm -> colors.softGreen
-                                            account.openCount > 0 -> colors.lightBlue
-                                            else -> colors.softAmber
-                                        },
-                                        ink = when {
-                                            warm -> colors.green
-                                            account.openCount > 0 -> colors.navy
-                                            else -> colors.amber
-                                        }
-                                    )
-                                }
-                                Text(
-                                    account.workspaceRole,
-                                    color = colors.muted,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { editing = account },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Edit,
-                                    contentDescription = "Ubah akun",
-                                    tint = colors.ink,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { deleting = account },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = "Hapus akun",
-                                    tint = colors.red,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            "${account.openCount}x dibuka • ${account.lastOpenedText}" +
-                                if (account.totalSessionSeconds > 0) {
-                                    " • Total sesi " +
-                                        formatSessionDuration(account.totalSessionSeconds)
-                                } else {
-                                    ""
-                                },
-                            color = colors.ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (account.panelApprovals >= 0 || account.panelScheduled >= 0) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (account.panelApprovals > 0) {
-                                    Pill(
-                                        dark, "Approval ${account.panelApprovals}",
-                                        colors.softAmber, colors.amber
-                                    )
-                                }
-                                if (account.panelScheduled > 0) {
-                                    Pill(
-                                        dark, "Terjadwal ${account.panelScheduled}",
-                                        colors.lightBlue, colors.navy
-                                    )
-                                }
-                            }
-                        }
-                        if (account.weeklyQuotaPercent >= 0) {
-                            QuotaBar(
-                                dark,
-                                label = "Kuota mingguan" +
-                                    if (account.additionalQuotaPercent >= 0) {
-                                        " • Add ${account.additionalQuotaPercent}%"
-                                    } else {
-                                        ""
-                                    },
-                                percent = account.weeklyQuotaPercent,
-                                resetText = account.quotaResetText.ifBlank { null }
-                            )
-                        } else {
-                            Text(
-                                "Kuota belum diukur",
-                                color = colors.muted,
-                                fontSize = 12.sp
                             )
                         }
                     }
@@ -1347,6 +1285,46 @@ private fun AccountsScreen(
             dismissButton = {
                 TextButton(onClick = { deleting = null }) { Text("Batal") }
             }
+        )
+    }
+}
+
+@Composable
+private fun QuickAccessItem(
+    dark: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val colors = palette(dark)
+    Column(
+        Modifier
+            .clickable(onClick = onClick)
+            .width(72.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(colors.lightBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = colors.navy,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Text(
+            label,
+            color = colors.ink,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1442,12 +1420,12 @@ private fun AccountDialog(
     )
 }
 
-/** Layar detail agent v3 (gaya layar detail referensi): nama besar,
- *  peran, bilah kuota Weekly + Additional, pil status, durasi sesi,
- *  aksi Kelola, dan SATU tombol navy besar "Buka". Toggle "Ikut Ruang
- *  Kerja" di sini sama dengan di Peserta — satu fungsi, satu tempat
- *  per layar (Peserta tetap ada untuk mengelola semua agent sekaligus).
- *  "Bebaskan" hanya ada di sini, tidak di tempat lain. */
+/** Layar detail agent v3.0.0-alpha.2 (gaya layar detail referensi):
+ *  nama besar, peran, bilah kuota Weekly + Additional, pil status,
+ *  durasi sesi (tampil saja), aksi Kelola, dan SATU tombol navy besar
+ *  "Buka". Toggle "Ikut Ruang Kerja" di sini sama dengan di Peserta.
+ *  Kontrol sesi (Bebaskan/Reset sesi/Tutup) TIDAK ada di sini lagi —
+ *  semuanya pindah ke halaman Monitoring (satu fungsi, satu tempat). */
 @Composable
 private fun AccountDetailScreen(
     dark: Boolean,
@@ -1467,7 +1445,6 @@ private fun AccountDetailScreen(
     val warm = BrowserHost.warmIds().contains(account.id)
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    var resetting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1646,24 +1623,12 @@ private fun AccountDetailScreen(
                             color = colors.muted,
                             fontSize = 13.sp
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) {
-                                GhostButton(
-                                    dark, "Bebaskan",
-                                    enabled = warm
-                                ) {
-                                    BrowserHost.release(account.id)
-                                    notice = "WebView ${account.label} dibebaskan. " +
-                                        "Sesi login tetap tersimpan."
-                                }
-                            }
-                            Box(Modifier.weight(1f)) {
-                                GhostButton(
-                                    dark, "Reset sesi",
-                                    enabled = warm || account.openCount > 0
-                                ) { resetting = true }
-                            }
-                        }
+                        Text(
+                            "Kelola sesi (Bebaskan / Reset / Tutup) ada di " +
+                                "halaman Monitoring.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -1848,9 +1813,605 @@ private fun AccountDetailScreen(
             }
         )
     }
-    if (resetting) {
+}
+
+/** Halaman Monitoring v3.0.0-alpha.2 (gabungan Monitor + Sesi + RAM,
+ *  ide dari riset referensi — ditulis bersih): Performa & Koneksi,
+ *  Aktivitas 7 Hari, Status & Kuota Akun, Sesi & RAM. Telemetri hanya
+ *  diperbarui saat halaman ini dibuka (interval 5 detik + tarik untuk
+ *  menyegarkan). Kontrol sesi (Bebaskan semua / Tutup / Reset sesi)
+ *  HANYA ada di sini — layar detail agent tidak punya tombol sesi.
+ *  Tombol "Buka" tetap SATU dan hanya ada di layar detail agent;
+ *  baris akun di sini diketuk untuk ke detail, tanpa tombol kedua. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MonitoringScreen(
+    dark: Boolean,
+    store: LocalStore,
+    accounts: List<AccountRecord>,
+    unreadCounts: Map<String, Int>,
+    openAccountId: String?,
+    sessionStarts: Map<String, Long>,
+    onOpenDetail: (AccountRecord) -> Unit,
+    onAccountsChange: (List<AccountRecord>) -> Unit,
+    onCloseBrowser: () -> Unit
+) {
+    val colors = palette(dark)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var telemetry by remember { mutableStateOf<TelemetrySnapshot?>(null) }
+    var cookies by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var refreshing by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0L) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var confirmFreeAll by remember { mutableStateOf(false) }
+    var resetTarget by remember { mutableStateOf<AccountRecord?>(null) }
+    var syncingId by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshTelemetry() {
+        telemetry = Telemetry.collect(context)
+        cookies = accounts.associate { it.id to BrowserHost.hasCookies(it.id) }
+    }
+
+    // Perbarui telemetri tiap 5 detik — hanya selama halaman ini tampil
+    // (LaunchedEffect berhenti saat pengguna pindah halaman).
+    LaunchedEffect(accounts) {
+        while (true) {
+            runCatching { refreshTelemetry() }
+            tick = System.currentTimeMillis()
+            delay(5000)
+        }
+    }
+
+    val warmIds = BrowserHost.warmIds()
+    val totalUnread = unreadCounts.values.sum()
+    val measuredCount = accounts.count { it.weeklyQuotaPercent >= 0 }
+    val cookiesOn = accounts.count { cookies[it.id] == true }
+
+    // Grafik 7 hari dari jumlah buka akun harian (dicatat lokal).
+    val daily = store.dailyOpens()
+    val dayKeyFormat = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
+    val dayLabelFormat = remember {
+        java.text.SimpleDateFormat("EEE", Locale("id", "ID"))
+    }
+    val weekValues = (6 downTo 0).map { back ->
+        val cal = (Calendar.getInstance().clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -back)
+        }
+        val key = dayKeyFormat.format(cal.time)
+        dayLabelFormat.format(cal.time).take(3) to (daily[key] ?: 0)
+    }
+    val totalOpensWeek = weekValues.sumOf { it.second }
+
+    fun closeWarm(account: AccountRecord) {
+        if (account.id == openAccountId) onCloseBrowser()
+        BrowserHost.release(account.id)
+        notice = "WebView ${account.label} dibebaskan. Sesi login tetap tersimpan."
+    }
+
+    fun resetAccount(account: AccountRecord) {
+        BrowserHost.resetSession(account.id)
+        onAccountsChange(
+            accounts.map {
+                if (it.id == account.id) {
+                    it.copy(
+                        openCount = 0,
+                        lastOpenedEpochMs = 0L,
+                        lastOpenedText = "Belum dibuka",
+                        weeklyQuotaPercent = -1,
+                        additionalQuotaPercent = -1,
+                        planName = "",
+                        quotaResetText = "",
+                        quotaMeasuredAtEpochMs = 0L,
+                        panelApprovals = -1,
+                        panelScheduled = -1
+                    )
+                } else {
+                    it
+                }
+            }
+        )
+        notice = "Sesi ${account.label} direset. Buka lagi akun itu untuk masuk kembali."
+        resetTarget = null
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                scope.launch {
+                    runCatching { refreshTelemetry() }
+                    tick = System.currentTimeMillis()
+                    refreshing = false
+                }
+            },
+            state = pullState,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { PageTitle(dark, "Monitoring", "Kinerja, sesi & RAM") }
+                // Kartu Performa & Koneksi.
+                item {
+                    NovuCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(dark, "Performa & Koneksi")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Latensi muse.ai",
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        telemetry?.latencyMs?.let { "$it ms" }
+                                            ?: "tidak tersedia",
+                                        color = colors.ink,
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        when {
+                                            telemetry == null -> "Mengukur…"
+                                            telemetry?.latencyMs == null ->
+                                                "Offline atau muse.ai tidak merespons."
+                                            else -> "Diukur dari perangkat ini."
+                                        },
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        "Heap aplikasi",
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        if (telemetry == null) {
+                                            "…"
+                                        } else {
+                                            "${telemetry?.heapUsedMb} / " +
+                                                "${telemetry?.heapMaxMb} MB"
+                                        },
+                                        color = colors.ink,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "RAM perangkat",
+                                        color = colors.muted,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        telemetry?.ramUsedPercent?.let { "$it% terpakai" }
+                                            ?: "tidak tersedia",
+                                        color = colors.ink,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (telemetry?.ramUsedPercent != null) {
+                                    DotMatrixIndicator(dark, telemetry!!.ramUsedPercent)
+                                }
+                                if (telemetry != null) {
+                                    Text(
+                                        "Total ${formatMb(telemetry!!.ramTotalMb)} • " +
+                                            "Tersedia ${formatMb(telemetry!!.ramAvailMb)}",
+                                        color = colors.muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Data profil WebView",
+                                    color = colors.muted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    telemetry?.let { formatMb(it.profileDataMb) }
+                                        ?: "…",
+                                    color = colors.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Ruang kosong",
+                                    color = colors.muted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    telemetry?.let { formatMb(it.freeSpaceMb) } ?: "…",
+                                    color = colors.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Versi WebView",
+                                    color = colors.muted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    telemetry?.webViewVersion ?: "tidak tersedia",
+                                    color = colors.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                "Diperbarui tiap 5 detik selama halaman ini dibuka.",
+                                color = colors.muted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                // Kartu Aktivitas 7 Hari.
+                item {
+                    NovuCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(
+                                dark, "Aktivitas 7 Hari",
+                                "Jumlah buka akun per hari"
+                            )
+                            if (totalOpensWeek == 0) {
+                                Text(
+                                    "Belum ada data — buka akun akan tercatat di sini.",
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                            } else {
+                                CapsuleBarChart(dark, weekValues, todayIndex = 6)
+                            }
+                            Text(
+                                "Total $totalOpensWeek sesi dalam 7 hari terakhir.",
+                                color = colors.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Data dicatat mulai versi ini; 7 hari pertama " +
+                                    "masih terisi sebagian.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                // Kartu Status & Kuota Akun.
+                item {
+                    NovuCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(dark, "Status & Kuota Akun")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatTile(
+                                    dark, "Tab di RAM",
+                                    "${warmIds.size}/${accounts.size}",
+                                    Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    dark, "Pesan Baru",
+                                    "$totalUnread",
+                                    Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    dark, "Kuota Sync",
+                                    "$measuredCount/${accounts.size}",
+                                    Modifier.weight(1f)
+                                )
+                            }
+                            if (accounts.isEmpty()) {
+                                Text(
+                                    "Belum ada akun.",
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            accounts.forEach { account ->
+                                val warm = warmIds.contains(account.id)
+                                val accent = accentColor(account.accentId)
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenDetail(account) }
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AvatarBadge(account.initials, accent, 44)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    account.label,
+                                                    color = colors.ink,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 15.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(
+                                                        1f, fill = false
+                                                    )
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Pill(
+                                                    dark,
+                                                    if (warm) "Aktif di RAM" else "Standby",
+                                                    fill = if (warm) {
+                                                        colors.softGreen
+                                                    } else {
+                                                        colors.lightBlue
+                                                    },
+                                                    ink = if (warm) {
+                                                        colors.green
+                                                    } else {
+                                                        colors.navy
+                                                    }
+                                                )
+                                            }
+                                            Text(
+                                                (if (warm) "WebView hangat" else account.lastOpenedText) +
+                                                    " • " +
+                                                    if (cookies[account.id] == true) {
+                                                        "Cookie tersimpan"
+                                                    } else {
+                                                        "Tanpa cookie"
+                                                    },
+                                                color = colors.muted,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (syncingId == account.id) return@OutlinedButton
+                                                syncingId = account.id
+                                                BrowserHost.syncQuota(context, account)
+                                                notice = "Probe kuota ${account.label} " +
+                                                    "dijalankan di WebView akun."
+                                                scope.launch {
+                                                    delay(3000)
+                                                    if (syncingId == account.id) {
+                                                        syncingId = null
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.height(36.dp),
+                                            contentPadding = PaddingValues(
+                                                horizontal = 10.dp, vertical = 0.dp
+                                            )
+                                        ) {
+                                            Text(
+                                                if (syncingId == account.id) "…" else "Sync",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    if (account.weeklyQuotaPercent >= 0) {
+                                        QuotaBar(
+                                            dark,
+                                            label = "Kuota mingguan" +
+                                                if (account.additionalQuotaPercent >= 0) {
+                                                    " • Add ${account.additionalQuotaPercent}%"
+                                                } else {
+                                                    ""
+                                                },
+                                            percent = account.weeklyQuotaPercent,
+                                            resetText = account.quotaResetText
+                                                .ifBlank { null }
+                                        )
+                                    } else {
+                                        Text(
+                                            "Kuota belum diukur — ketuk Sync atau " +
+                                                "buka akun untuk mengukur.",
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                "Ketuk baris akun untuk membuka layar detail agent.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                // Kartu Sesi & RAM.
+                item {
+                    NovuCard(dark) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(dark, "Sesi & RAM")
+                            Text(
+                                "${warmIds.size} Tab di RAM",
+                                color = colors.ink,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Heap ${telemetry?.heapUsedMb ?: "…"} / " +
+                                    "${telemetry?.heapMaxMb ?: "…"} MB • " +
+                                    "Cookie tersimpan $cookiesOn/${accounts.size} profil",
+                                color = colors.muted,
+                                fontSize = 13.sp
+                            )
+                            GhostButton(
+                                dark, "Bebaskan semua tab",
+                                enabled = warmIds.isNotEmpty()
+                            ) { confirmFreeAll = true }
+                            Text(
+                                "Tab Aktif",
+                                color = colors.ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (warmIds.isEmpty()) {
+                                Text(
+                                    "Tidak ada tab hangat.",
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            accounts.filter { warmIds.contains(it.id) }
+                                .forEach { account ->
+                                    val started = sessionStarts[account.id]
+                                    val now = if (tick > 0) tick
+                                    else System.currentTimeMillis()
+                                    val liveSeconds = if (started != null) {
+                                        account.totalSessionSeconds +
+                                            (now - started) / 1000
+                                    } else {
+                                        account.totalSessionSeconds
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AvatarBadge(
+                                            account.initials,
+                                            accentColor(account.accentId),
+                                            40
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                account.label,
+                                                color = colors.ink,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                "Total sesi " +
+                                                    formatSessionDuration(liveSeconds) +
+                                                    if (started != null) {
+                                                        " • Sedang dibuka"
+                                                    } else {
+                                                        ""
+                                                    },
+                                                color = colors.muted,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                        TextButton(onClick = { closeWarm(account) }) {
+                                            Text("Tutup", color = colors.red)
+                                        }
+                                    }
+                                }
+                            Text(
+                                "Cookie Tersimpan",
+                                color = colors.ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (accounts.isEmpty()) {
+                                Text(
+                                    "Belum ada akun.",
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            accounts.forEach { account ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AvatarBadge(
+                                        account.initials,
+                                        accentColor(account.accentId),
+                                        40
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            account.label,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            if (cookies[account.id] == true) {
+                                                "Cookie tersimpan"
+                                            } else {
+                                                "Tanpa cookie"
+                                            },
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    TextButton(onClick = { resetTarget = account }) {
+                                        Text("Reset", color = colors.red)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                notice?.let { text ->
+                    item {
+                        NovuCard(dark, fill = colors.lightBlue) {
+                            Text(text, color = colors.ink, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmFreeAll) {
         AlertDialog(
-            onDismissRequest = { resetting = false },
+            onDismissRequest = { confirmFreeAll = false },
+            title = { Text("Bebaskan semua tab?") },
+            text = {
+                Text(
+                    "Semua WebView hangat ditutup dari memori. " +
+                        "Sesi login tetap tersimpan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (openAccountId != null) onCloseBrowser()
+                        BrowserHost.releaseAll()
+                        notice = "Semua tab hangat dibebaskan."
+                        confirmFreeAll = false
+                    }
+                ) { Text("Bebaskan", color = colors.red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmFreeAll = false }) { Text("Batal") }
+            }
+        )
+    }
+    resetTarget?.let { account ->
+        AlertDialog(
+            onDismissRequest = { resetTarget = null },
             title = { Text("Reset sesi ${account.label}?") },
             text = {
                 Text(
@@ -1859,37 +2420,12 @@ private fun AccountDetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        BrowserHost.resetSession(account.id)
-                        onAccountsChange(
-                            accounts.map {
-                                if (it.id == account.id) {
-                                    it.copy(
-                                        openCount = 0,
-                                        lastOpenedEpochMs = 0L,
-                                        lastOpenedText = "Belum dibuka",
-                                        weeklyQuotaPercent = -1,
-                                        additionalQuotaPercent = -1,
-                                        planName = "",
-                                        quotaResetText = "",
-                                        quotaMeasuredAtEpochMs = 0L,
-                                        panelApprovals = -1,
-                                        panelScheduled = -1
-                                    )
-                                } else {
-                                    it
-                                }
-                            }
-                        )
-                        notice = "Sesi ${account.label} direset. " +
-                            "Buka lagi akun itu untuk masuk kembali."
-                        resetting = false
-                    }
-                ) { Text("Reset", color = colors.red) }
+                TextButton(onClick = { resetAccount(account) }) {
+                    Text("Reset", color = colors.red)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { resetting = false }) { Text("Batal") }
+                TextButton(onClick = { resetTarget = null }) { Text("Batal") }
             }
         )
     }

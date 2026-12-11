@@ -355,12 +355,42 @@ class LocalStore(context: Context) {
             .edit().putLong("last_update_check_ms", value).apply()
     }
 
+    /** Catat satu buka akun hari ini (tanggal yyyy-MM-dd -> jumlah
+     *  buka), retensi 14 hari, untuk grafik "Aktivitas 7 Hari" di
+     *  Monitoring. Disimpan lokal, tanpa backend. */
+    fun recordDailyOpen() {
+        val prefs = app.getSharedPreferences("usage_stats", Context.MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val root = runCatching {
+            JSONObject(prefs.getString(DAILY_OPENS_KEY, null) ?: "{}")
+        }.getOrDefault(JSONObject())
+        root.put(today, root.optInt(today, 0) + 1)
+        val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+        val cutoffDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(cutoff))
+        root.keys().asSequence().toList().forEach { key ->
+            if (key < cutoffDate) root.remove(key)
+        }
+        prefs.edit().putString(DAILY_OPENS_KEY, root.toString()).apply()
+    }
+
+    /** Peta tanggal yyyy-MM-dd -> jumlah buka akun hari itu. */
+    fun dailyOpens(): Map<String, Int> {
+        val prefs = app.getSharedPreferences("usage_stats", Context.MODE_PRIVATE)
+        val root = runCatching {
+            JSONObject(prefs.getString(DAILY_OPENS_KEY, null) ?: "{}")
+        }.getOrDefault(JSONObject())
+        return buildMap {
+            root.keys().forEach { key -> put(key, root.optInt(key, 0)) }
+        }
+    }
+
     companion object {
         private const val ACCOUNTS_KEY = "accounts_json"
         private const val CONFIG_KEY = "workspace_config_v1"
         private const val DEVICE_KEY = "workspace_device_token_v1"
         private const val BOOTSTRAP_KEY = "sql_bootstrap_secret"
         private const val PACKETS_KEY = "agent_setup_packets_v1"
+        private const val DAILY_OPENS_KEY = "daily_opens_json"
 
         fun normalizeSupabaseUrl(value: String): String {
             val trimmed = value.trim().trimEnd('/')

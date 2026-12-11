@@ -526,3 +526,87 @@ fun formatSessionDuration(totalSeconds: Long): String {
         else -> "${minutes / (60 * 24)}h"
     }
 }
+
+/** Indikator dot-matrix RAM (ide umum dari referensi; digambar bersih):
+ *  15 titik; yang terisi = persen terpakai. */
+@Composable
+fun DotMatrixIndicator(dark: Boolean, percent: Int, dots: Int = 15) {
+    val colors = palette(dark)
+    val filled = ((percent.coerceIn(0, 100)) * dots + 50) / 100
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(dots) { index ->
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (index < filled) colors.navy else colors.line)
+            )
+        }
+    }
+}
+
+/** Grafik batang kapsul 7 hari (ide umum dari referensi; digambar
+ *  bersih): label hari + jumlah; hari ini memakai warna amber. */
+@Composable
+fun CapsuleBarChart(
+    dark: Boolean,
+    values: List<Pair<String, Int>>,
+    todayIndex: Int
+) {
+    val colors = palette(dark)
+    val max = (values.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        values.forEachIndexed { index, (label, count) ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    if (count > 0) count.toString() else "",
+                    color = colors.muted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    Modifier
+                        .width(22.dp)
+                        .height((12 + 72 * count / max).dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (index == todayIndex) colors.amber else colors.navy
+                        )
+                )
+                Text(label, color = colors.muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Ubin angka ringkas (gaya "Tab RAM n/N" di referensi). */
+@Composable
+fun StatTile(dark: Boolean, label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = palette(dark)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.lightBlue
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                value,
+                color = colors.ink,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(label, color = colors.muted, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
