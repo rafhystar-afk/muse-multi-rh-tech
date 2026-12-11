@@ -4,70 +4,77 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.9 — rapikan kartu akun di Monitor ("Sisa N%" tidak lagi
-> melipat vertikal).** Selain perbaikan di bawah, tampilan dan fungsi setiap
-> halaman tetap identik dengan v3.0.0-alpha.7 (replika setia
-> peraja/muse-multi v1.3.3) + perbaikan pemeriksa update alpha.8. Halaman
-> tim (Ruang Kerja, Tugas, Profil Owner, Peserta) TIDAK ada di UI build ini —
-> kodenya tetap ada di repo dalam keadaan dorman
-> (`TeamScreens.kt`, `TeamStore.kt`, `WorkspaceApi.kt`, `Design.kt`,
-> `app/src/main/assets/supabase_setup.sql`) dan akan dibangun kembali SATU
-> PERSATU sesudah alpha.7 (rencana urutan: Ruang Kerja dulu, lalu Tugas).
-> Sampai halaman tim kembali, pakai v3.0.0-alpha.6 di ponsel.
+> **v3.0.0-alpha.10 — navigasi baru + Ruang Kerja & Tugas kembali +
+> Unduhan di dalam aplikasi.** Selain perubahan di bawah, tampilan dan
+> fungsi setiap halaman tetap identik dengan v3.0.0-alpha.9 (perbaikan
+> "Sisa N%" Monitor, perbaikan pemeriksa update alpha.8, tema light-only,
+> maskot, deck, Monitor, Sesi, Pengaturan peraja).
 >
-> **Yang diperbaiki di alpha.9:** baris kuota kartu akun di Monitor ditata
-> ulang — teks reset dipersingkat menjadi "Reset: 18 Des" dan diberi sisa
-> lebar dengan ellipsis, sementara "Sisa N%" dijamin satu baris (tidak
-> pernah melipat per karakter). Ini penyimpangan yang disengaja dari peraja
-> atas permintaan Bos: di peraja (dan di alpha.7/alpha.8) teks reset yang
-> panjang menjepit "Sisa N%" hingga melipat vertikal di tepi kanan kartu.
+> **Navigasi (perintah Bos 12 Des 2026 — PENYIMPANGAN disengaja dari nav
+> peraja):** pil filter "Baru" diganti tombol "Tambah" (lembar Tambah Akun
+> yang sama); tombol "+" di header Beranda/Monitor/Sesi diganti ikon gerigi
+> → halaman Pengaturan; menu bawah kini 5 tab sama rata TANPA tombol "+"
+> tengah: **Beranda, Monitor, Ruang Kerja, Sesi, Tugas**. Label tab selalu
+> satu baris (pelajaran dari bug "Sisa N%" alpha.9).
+>
+> **Halaman tim kembali (dari kode dorman alpha.6):** tab Ruang Kerja
+> (chat tim, strip Persetujuan/Pilihan, kartu file Drive, ketuk avatar →
+> muse.ai agent itu, @mention) dan tab Tugas (tugas + langkah dengan
+> progres per item). Profil Owner + Peserta (paket agent + Putar token)
+> dijangkau dari seksi "Ruang Kerja" di halaman Pengaturan (gerigi header),
+> atau dari tab Ruang Kerja bila belum dikonfigurasi. Tanpa SQL rerun.
+>
+> **Unduhan:** unduhan blob dari muse.ai sudah aktif end-to-end sejak
+> alpha.2 (hook + bridge + DownloadListener) dan kini TERCATAT — daftar
+> "Unduhan" di Pengaturan menampilkan nama, ukuran, tanggal; ketuk untuk
+> membuka. Batas tetap: hanya origin muse.ai, maks. 200 MB.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.9 (versionCode 30009)
+- **Versi saat ini:** v3.0.0-alpha.10 (versionCode 30010)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
-- **Backend tim (dorman di alpha.7):** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
+- **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
 ## Fitur
 
 - **Beranda** — header maskot trio + "Muse Multi" + status "Online • N ms",
-  pil filter Semua/Aktif/Baru, deck kartu akun geser (bunyi geser + getaran),
-  pita "Sisa N% • Weekly" + "Extra: …" persis peraja (termasuk sisa token
-  bila probe menyediakannya), titik/kounter/chevron, grid mini akun, lencana
-  pesan belum dibaca.
+  tombol refresh + gerigi → Pengaturan, pil filter Semua/Aktif + tombol
+  "Tambah" (lembar Tambah Akun), deck kartu akun geser (bunyi geser +
+  getaran), pita "Sisa N% • Weekly" + "Extra: …" persis peraja (termasuk
+  sisa token bila probe menyediakannya), titik/kounter/chevron, grid mini
+  akun, lencana pesan belum dibaca.
 - **Monitor / Sesi** — latensi besar muse.ai, 3 kolom dot-matrix (RAM HP /
   heap / penyimpanan), grafik kapsul 7 hari, ubin Tab RAM / Pesan Baru /
   Kuota Sync, kartu per akun dengan Sync + "Sisa N%" satu baris,
   "Aktif di RAM • VM UNKNOWN", "Tab Aktif" / "Cookie Tersimpan", Bebaskan,
-  Tutup/Reset per akun.
-- **Pengaturan (tab)** — kartu versi + "Cek Update" + "Releases", toggle
-  "Bunyi Geser Kartu" + "Pantau Pesan Latar Belakang", Memori WebView +
-  "Bebaskan". (Peraja v1.3.3 tidak punya toggle tema gelap — alpha.7
-  mengikuti itu; mode gelap kembali saat halaman tim dibangun.)
+  Tutup/Reset per akun. Header memakai gerigi → Pengaturan (bukan "+").
+- **Ruang Kerja** — chat tim (polling 5 detik), strip Persetujuan/Pilihan,
+  kartu file Drive, ketuk avatar pengirim → muse.ai agent itu (tombol
+  kembali "Kembali ke Ruang Kerja"), @mention tahan lama; bila belum
+  dikonfigurasi, tombol "Buka Profil Owner".
+- **Tugas** — tugas + langkah (steps) dengan progres per item.
+- **Pengaturan (gerigi header)** — kartu versi + "Cek Update" + "Releases",
+  seksi "Ruang Kerja" (Profil Owner + Unduhan), toggle "Bunyi Geser Kartu"
+  + "Pantau Pesan Latar Belakang", Memori WebView + "Bebaskan". (Peraja
+  v1.3.3 tidak punya toggle tema gelap — alpha.7 mengikuti itu.)
 - **Detail akun** — popup token/kuota ("Sisa Token": Weekly Token +
   Additional Token), ganti nama, pemilih avatar foto/ikon + tema gradien
   kartu, reset/hapus akun; lembar Tambah Akun; pemilih berkas WebView;
   notifikasi OS; high refresh rate.
-- **Ruang Kerja / Tugas / Profil Owner / Peserta** — DORMAN di alpha.7
-  (kode ada, tidak terekspos di UI/navigasi): chat tim (polling 5 detik),
-  strip Persetujuan/Pilihan, kartu file Drive, ketuk avatar pengirim,
-  @mention tahan lama; tugas + langkah; setup SQL-only, registrasi perangkat,
-  mode kompatibel; paket agent otomatis + "Putar token". Dibangun kembali
-  satu persatu sesudah alpha.7.
+- **Profil Owner / Peserta** — setup SQL-only, registrasi perangkat, mode
+  kompatibel; paket agent otomatis + "Putar token" (Profil Owner → Peserta).
 - **Unduhan blob** — tautan unduhan `blob:` dari muse.ai ditulis ke folder
   Unduhan (maks. 200 MB, hanya origin muse.ai); unduhan biasa lewat
-  DownloadManager seperti peraja.
+  DownloadManager seperti peraja. Semua unduhan tercatat di daftar
+  "Unduhan" (Pengaturan → seksi Ruang Kerja → Unduhan): nama, ukuran,
+  tanggal, ketuk untuk membuka.
 - **Auto-update** — memeriksa GitHub Releases repo ini (termasuk prerelease
   alpha), unduh & pasang dari dalam aplikasi. Perbandingan versi memakai
   versi lengkap termasuk akhiran alpha; catatan rilis kosong/null tidak
   ditampilkan sebagai `"null"`.
 
-## Penyiapan Ruang Kerja (berlaku lagi saat halaman tim kembali)
+## Penyiapan Ruang Kerja
 
-> Di alpha.7 TIDAK ada UI Profil Owner/Peserta — bagian ini hanya berlaku
-> setelah halaman tim dibangun kembali. Data Profil Owner/token yang sudah
-> tersimpan di perangkat tetap tersimpan dan akan dipakai lagi saat itu.
-
-1. Buka **Profil Owner** (saat halaman tim kembali — di alpha.7 belum ada).
+1. Buka **Profil Owner** (Pengaturan → seksi "Ruang Kerja" → Profil Owner).
 2. Isi Supabase URL + publishable key + nama Owner, simpan.
 3. Salin SQL penyiapan (`app/src/main/assets/supabase_setup.sql`), jalankan di
    SQL Editor proyek Supabase, lalu tekan **Selesaikan penyiapan**.

@@ -95,9 +95,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import id.rhtech.musemulti.AppUpdateInfo
+import id.rhtech.musemulti.OwnerScreen
+import id.rhtech.musemulti.ParticipantsScreen
 import id.rhtech.musemulti.R
+import id.rhtech.musemulti.TasksScreen
 import id.rhtech.musemulti.TeamStore
 import id.rhtech.musemulti.WorkspaceRecord
+import id.rhtech.musemulti.WorkspaceScreen
 import id.rhtech.musemulti.palette
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1710,7 +1714,6 @@ internal fun DotMatrixIndicator(
     }
 }
 
-@Composable
 /** Pembungkus halaman tim (Ruang Kerja/Tugas, alpha.10): latar canvas
  *  tim + padding bawah 112dp agar konten (termasuk composer chat) tidak
  *  tertutup bilah bawah — konvensi yang sama dipakai halaman peraja. */
@@ -1732,6 +1735,7 @@ private fun TeamScreenScaffold(content: @Composable () -> Unit) {
  *  ikon gerigi di header (lihat LightPageHeader). Label selalu satu
  *  baris (maxLines=1, softWrap=false) — pelajaran dari bug "Sisa N%"
  *  alpha.9: teks yang melipat merusak tata letak di layar 360dp. */
+@Composable
 private fun EditorialBottomNavBar(
     selectedTab: HomeTab,
     totalUnread: Int,
