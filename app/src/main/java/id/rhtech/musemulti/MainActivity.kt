@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var teamStore: TeamStore
     private var workspaceConfig by mutableStateOf(WorkspaceRecord())
     private var workspaceReturn by mutableStateOf(HomeTab.BERANDA)
-    private var pendingCreateTask by mutableStateOf<String?>(null)
+    private var pendingCreateTask by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
                             accountRepository.saveAccounts(next)
                         },
                         pendingCreateTask = pendingCreateTask,
-                        onPendingCreateConsumed = { pendingCreateTask = null }
+                        onPendingCreateConsumed = { pendingCreateTask = false }
                     )
 
                     if (showAddSheet) {

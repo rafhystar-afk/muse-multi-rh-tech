@@ -171,7 +171,7 @@ fun AccountSwitcherScreen(
     workspaceConfig: WorkspaceRecord? = null,
     onWorkspaceConfigChange: (WorkspaceRecord) -> Unit = {},
     onWorkspaceAccountsChange: (List<MuseAccount>) -> Unit = {},
-    pendingCreateTask: String? = null,
+    pendingCreateTask: Boolean = false,
     onPendingCreateConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
