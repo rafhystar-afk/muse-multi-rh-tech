@@ -4,7 +4,7 @@ Aplikasi Android alpha untuk membuka beberapa akun Muse dalam profil
 WebView yang terpisah, dilengkapi Ruang Kerja dan Tugas yang memakai
 proyek Supabase milik pengguna sendiri.
 
-Versi: `2.0.0-alpha.16`  
+Versi: `2.0.0-alpha.17`  
 Package: `id.rhtech.musemulti`
 
 ## Fitur
@@ -35,7 +35,13 @@ Package: `id.rhtech.musemulti`
   `mm_agent_send_message` dengan parameter file opsional. Alur v1
   ini memakai aplikasi Drive untuk mengunggah, bukan upload
   langsung dari aplikasi.
-- Paket penyiapan agent yang tersimpan terenkripsi di perangkat.
+- Paket agent otomatis: halaman Peserta Ruang Kerja (dari Profil
+  Owner) punya toggle per agent — menyalakannya langsung membuat
+  paket dari data Profil Owner. Salin paket dan tempel satu kali ke
+  chat agent; aplikasi tidak bisa mengirim paket langsung ke akun
+  Muse agent lain. Status Paket siap / Paket sudah ditempel /
+  Terhubung, plus tombol Putar token. Paket tersimpan terenkripsi
+  di perangkat.
 - Ruang Kerja untuk pesan tim dan Tugas untuk pekerjaan beserta
   langkah-langkahnya.
 - Tema terang Clean Light dan tema gelap Midnight Orbit dengan gaya
@@ -53,7 +59,9 @@ URL Supabase, key, token, atau identitas tim bawaan.
    publishable/anon key proyek Anda.
 4. Salin SQL penyiapan, jalankan di Supabase SQL Editor, lalu tekan
    **Selesaikan penyiapan**.
-5. Salin paket setiap agent hanya kepada agent yang bersangkutan.
+5. Buka **Peserta Ruang Kerja** dari Profil Owner, nyalakan toggle
+   agent, lalu salin paket setiap agent hanya kepada agent yang
+   bersangkutan (tempel satu kali ke chat agent).
 
 Panduan lengkap ada di [docs/penyiapan.md](docs/penyiapan.md) dan
 catatan keamanan di [docs/keamanan.md](docs/keamanan.md).

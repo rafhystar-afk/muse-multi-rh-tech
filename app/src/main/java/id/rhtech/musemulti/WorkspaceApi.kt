@@ -17,7 +17,10 @@ data class MemberRecord(
     val displayName: String,
     val role: String,
     val colorHex: String,
-    val isOwner: Boolean
+    val isOwner: Boolean,
+    /** Terakhir kali agent memakai tokennya (heartbeat/snapshot/kirim).
+     *  Kosong bila token belum pernah dipakai. */
+    val lastActiveAt: String = ""
 )
 
 data class MessageRecord(
@@ -184,7 +187,8 @@ object WorkspaceApi {
                     displayName = item.optString("display_name", item.optString("member_id")),
                     role = item.optString("role", "Agent"),
                     colorHex = item.optString("color_hex", "#64748B"),
-                    isOwner = item.optBoolean("is_owner", false)
+                    isOwner = item.optBoolean("is_owner", false),
+                    lastActiveAt = item.optString("last_active_at")
                 )
             },
             messages = List(messages.length()) { index ->
@@ -525,6 +529,29 @@ object WorkspaceApi {
     fun approvalTime(iso: String): String {
         val parsed = parseIso(iso) ?: return ""
         return SimpleDateFormat("dd MMM yyyy • HH.mm", Locale("id", "ID")).format(parsed)
+    }
+
+    /** Benar bila last_active_at ada dan masih dalam beberapa menit terakhir:
+     *  agent sedang aktif memakai tokennya (polling). */
+    fun isRecentlyActive(iso: String, withinMinutes: Long = 10L): Boolean {
+        val parsed = parseIso(iso) ?: return false
+        val ageMs = System.currentTimeMillis() - parsed.time
+        return ageMs in 0..(withinMinutes * 60_000L)
+    }
+
+    /** Teks relatif untuk last_active_at, mis. "baru saja", "5 mnt lalu",
+     *  "2 jam lalu", atau tanggal bila sudah lebih dari sehari. */
+    fun lastActiveText(iso: String): String {
+        val parsed = parseIso(iso) ?: return ""
+        val ageMs = System.currentTimeMillis() - parsed.time
+        if (ageMs < 0) return messageTime(iso)
+        val minutes = ageMs / 60_000L
+        return when {
+            minutes < 1 -> "baru saja"
+            minutes < 60 -> "$minutes mnt lalu"
+            minutes < 60 * 24 -> "${minutes / 60} jam lalu"
+            else -> messageTime(iso)
+        }
     }
 
     private fun parseIso(value: String): java.util.Date? {

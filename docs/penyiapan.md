@@ -138,3 +138,36 @@ seperti sebelumnya.
 Tidak ada perubahan backend Supabase di alpha.16. APK memakai
 keystore debug tetap yang sama dengan alpha.14/alpha.15,
 sehingga dapat dipasang menimpa alpha.15 tanpa uninstall.
+
+## 12. Paket agent otomatis dari Profil Owner (alpha.17)
+
+Halaman **Peserta Ruang Kerja** (dibuka dari Profil Owner)
+menampilkan semua akun sebagai kartu agent, masing-masing dengan
+toggle "Ikut Ruang Kerja". Menyalakan toggle langsung
+membuat/mengaktifkan anggota dan tokennya lewat `mm_upsert_agent`
+— tanpa langkah "buat paket" manual. Paket dibuat otomatis dari
+data Profil Owner yang tersimpan (Project URL dan publishable key
+diambil langsung, bukan diketik ulang) ditambah token anggota yang
+baru dibuat. Bos menyalin paket dengan tombol **Salin paket** dan
+menempelkannya satu kali ke chat agent.
+
+Status tiap agent: **Paket siap** (paket ada, token belum pernah
+dipakai), **Paket sudah ditempel** (token pernah dipakai, terakhir
+aktif lebih dari 10 menit lalu), dan **Terhubung** (token dipakai
+dalam 10 menit terakhir). Status dibaca dari `last_active_at`
+yang diisi server pada setiap panggilan RPC agent; halaman ini
+dapat dimuat ulang dengan tombol **Muat ulang status**.
+
+Tombol **Putar token** membuat token baru dan paket baru siap
+disalin; token lama langsung tidak berlaku. Batasan yang tertulis
+di halaman ini: aplikasi tidak bisa mengirim paket langsung ke
+akun Muse agent lain, jadi satu tempel pertama oleh Bos tetap
+diperlukan — setelah itu agent tidak perlu meminta URL, kunci,
+atau token lagi.
+
+Backend: hanya `mm_members_json` yang diubah (ikut mengembalikan
+`last_active_at`); tidak ada tabel atau RPC baru. Menjalankan
+ulang SQL penyiapan terbaru aman untuk proyek yang sudah
+bootstrap. APK memakai keystore debug tetap yang sama dengan
+alpha.14/alpha.15/alpha.16, sehingga dapat dipasang menimpa
+alpha.16 tanpa uninstall.

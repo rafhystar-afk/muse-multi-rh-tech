@@ -118,6 +118,7 @@ private fun AppRoot(store: LocalStore) {
     var openAccountId by remember { mutableStateOf<String?>(null) }
     var workspaceReturn by remember { mutableStateOf(false) }
     var showOwner by remember { mutableStateOf(false) }
+    var showParticipants by remember { mutableStateOf(false) }
     val colors = palette(dark)
 
     fun persistAccounts(next: List<AccountRecord>) {
@@ -156,6 +157,18 @@ private fun AppRoot(store: LocalStore) {
                         workspaceReturn = false
                     }
                 )
+                showParticipants -> ParticipantsScreen(
+                    dark = dark,
+                    store = store,
+                    accounts = accounts,
+                    config = config,
+                    onToggleTheme = {
+                        dark = !dark
+                        store.saveDarkTheme(dark)
+                    },
+                    onBack = { showParticipants = false },
+                    onAccountsChange = ::persistAccounts
+                )
                 showOwner -> OwnerScreen(
                     dark = dark,
                     store = store,
@@ -167,7 +180,8 @@ private fun AppRoot(store: LocalStore) {
                     },
                     onBack = { showOwner = false },
                     onSaveConfig = ::persistConfig,
-                    onAccountsChange = ::persistAccounts
+                    onAccountsChange = ::persistAccounts,
+                    onOpenParticipants = { showParticipants = true }
                 )
                 else -> Scaffold(
                     containerColor = colors.canvas,
@@ -690,7 +704,8 @@ private fun OwnerScreen(
     onToggleTheme: () -> Unit,
     onBack: () -> Unit,
     onSaveConfig: (WorkspaceRecord) -> Unit,
-    onAccountsChange: (List<AccountRecord>) -> Unit
+    onAccountsChange: (List<AccountRecord>) -> Unit,
+    onOpenParticipants: () -> Unit
 ) {
     val colors = palette(dark)
     val context = LocalContext.current
@@ -1052,48 +1067,323 @@ private fun OwnerScreen(
                     }
                 }
             }
-            if (participants.isNotEmpty()) {
-                item { SectionTitle(dark, "Paket agent", "Berikan setiap paket hanya kepada agent-nya.") }
-                items(participants, key = { it.id }) { account ->
-                    val memberId = memberIds()[account.id] ?: slug(account.label)
-                    val packet = packets[memberId]
-                    StickerCard(dark) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AvatarBadge(account.initials, accentColor(account.accentId), 42)
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        account.label,
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                    Text(
-                                        "$memberId • ${account.workspaceRole}",
-                                        color = colors.muted,
-                                        fontSize = 12.sp
-                                    )
-                                }
+            item {
+                StickerCard(
+                    dark,
+                    onClick = { if (saveDraft()) onOpenParticipants() }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Peserta Ruang Kerja",
+                                color = colors.ink,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 17.sp
+                            )
+                            Text(
+                                "Kelola toggle, paket, dan rotasi token agent. " +
+                                    "Paket dibuat otomatis dari Profil Owner " +
+                                    "saat agent dinyalakan.",
+                                color = colors.muted,
+                                fontSize = 13.sp
+                            )
+                            if (participants.isNotEmpty()) {
+                                Text(
+                                    "Peserta: " + participants.joinToString { it.label },
+                                    color = colors.green,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Text(
+                                    "Belum ada peserta terpilih.",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
                             }
-                            if (packet != null) {
-                                SecondaryAction(dark, "Salin paket ${account.label}") {
-                                    clipboard.setText(AnnotatedString(packet))
-                                    notice = "Paket ${account.label} tersalin."
+                        }
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = colors.ink
+                        )
+                    }
+                }
+            }
+            notice?.let { text ->
+                item {
+                    StickerCard(dark, fill = colors.softYellow) {
+                        Text(text, color = colors.ink, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            error?.let { text ->
+                item {
+                    StickerCard(dark) {
+                        Text(text, color = colors.red, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Halaman Peserta Ruang Kerja (alpha.17).
+ *
+ *  Menyalakan toggle "Ikut Ruang Kerja" langsung membuat/mengaktifkan
+ *  anggota + tokennya lewat mm_upsert_agent — tanpa langkah "buat paket"
+ *  manual. Paket dibuat otomatis dari data Profil Owner yang tersimpan
+ *  (Project URL + publishable key, bukan diketik ulang) ditambah token
+ *  anggota yang baru dibuat; Bos menyalin paket dan menempelkannya SATU
+ *  KALI ke chat agent.
+ *
+ *  Batasan jujur yang tertulis di halaman ini: aplikasi tidak bisa
+ *  mendorong paket langsung ke akun Muse agent lain, jadi satu tempel
+ *  pertama oleh Bos tetap diperlukan. Setelah itu agent tidak perlu
+ *  meminta URL, kunci, atau token lagi.
+ *
+ *  Status per agent dihitung dari paket tersimpan dan last_active_at
+ *  (diisi server pada setiap panggilan RPC agent):
+ *  - "Paket siap": paket ada, token belum pernah dipakai.
+ *  - "Paket sudah ditempel": token pernah dipakai, terakhir aktif
+ *    lebih dari 10 menit lalu.
+ *  - "Terhubung": token dipakai dalam 10 menit terakhir. */
+@Composable
+private fun ParticipantsScreen(
+    dark: Boolean,
+    store: LocalStore,
+    accounts: List<AccountRecord>,
+    config: WorkspaceRecord,
+    onToggleTheme: () -> Unit,
+    onBack: () -> Unit,
+    onAccountsChange: (List<AccountRecord>) -> Unit
+) {
+    val colors = palette(dark)
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var packets by remember { mutableStateOf(store.packets()) }
+    var deviceReady by remember { mutableStateOf(store.deviceToken() != null) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var lastActiveByMember by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var refreshTick by remember { mutableStateOf(0) }
+
+    /** ID anggota per akun, sama logikanya dengan OwnerScreen: pakai ID
+     *  tersimpan bila ada, kalau tidak dibuat dari nama akun, dan
+     *  dibuat unik agar tidak bentrok dengan Owner atau agent lain. */
+    fun memberIdsFor(list: List<AccountRecord>): Map<String, String> {
+        val used = mutableSetOf(config.owner.memberId.lowercase(Locale.ROOT))
+        return list.associate { account ->
+            var candidate = account.workspaceMemberId.trim().lowercase(Locale.ROOT)
+                .ifBlank { slug(account.label) }
+            if (candidate.isBlank()) candidate = "agent"
+            var unique = candidate
+            var suffix = 2
+            while (unique in used) {
+                unique = "$candidate-$suffix"
+                suffix++
+            }
+            used += unique
+            account.id to unique
+        }
+    }
+
+    fun rememberPacket(memberId: String, packet: String) {
+        packets = packets + (memberId to packet)
+        store.savePackets(packets)
+    }
+
+    fun loadActivity() {
+        deviceReady = store.deviceToken() != null
+        val token = store.deviceToken() ?: return
+        scope.launch {
+            runCatching {
+                val snap = WorkspaceApi.snapshot(config, token)
+                lastActiveByMember = snap.members.associate { it.id to it.lastActiveAt }
+            }
+        }
+    }
+
+    LaunchedEffect(refreshTick) { loadActivity() }
+
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = colors.ink
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Peserta Ruang Kerja",
+                    color = colors.ink,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text("Ruang Kerja — Peserta", color = colors.muted, fontSize = 12.sp)
+            }
+            RoundIconButton(dark, "Ganti tema", onToggleTheme) {
+                Icon(
+                    if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = "Ganti tema"
+                )
+            }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Text(
+                    "Pilih agent untuk ikut Ruang Kerja. Paketnya dibuat otomatis " +
+                        "dari Profil Owner — agent tidak perlu lagi meminta URL, " +
+                        "kunci, atau token.",
+                    color = colors.muted,
+                    fontSize = 13.sp
+                )
+            }
+            if (accounts.isEmpty()) {
+                item {
+                    StickerCard(dark) {
+                        Text(
+                            "Belum ada akun. Tambahkan akun di halaman Akun.",
+                            color = colors.ink
+                        )
+                    }
+                }
+            }
+            items(accounts, key = { it.id }) { account ->
+                val memberId = memberIdsFor(accounts)[account.id] ?: slug(account.label)
+                val packet = packets[memberId]
+                val lastActive = lastActiveByMember[memberId].orEmpty()
+                val status = when {
+                    !account.workspaceEnabled -> "Tidak ikut Ruang Kerja" to colors.muted
+                    packet == null -> "Belum ada paket." to colors.muted
+                    lastActive.isBlank() ->
+                        "Paket siap — salin & tempel sekali ke chat " +
+                            account.label to colors.blue
+                    WorkspaceApi.isRecentlyActive(lastActive) ->
+                        "Terhubung • aktif " +
+                            WorkspaceApi.lastActiveText(lastActive) to colors.green
+                    else ->
+                        "Paket sudah ditempel • terakhir aktif " +
+                            WorkspaceApi.lastActiveText(lastActive) to colors.green
+                }
+                StickerCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AvatarBadge(account.initials, accentColor(account.accentId), 48)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    account.label,
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 17.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "$memberId • ${account.workspaceRole}",
+                                    color = colors.muted,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    status.first,
+                                    color = status.second,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Switch(
+                                checked = account.workspaceEnabled,
+                                enabled = !busy,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        val token = store.deviceToken()
+                                        if (token == null) {
+                                            error = "Selesaikan penyiapan di Profil " +
+                                                "Owner terlebih dahulu."
+                                            return@Switch
+                                        }
+                                        if (!config.ready) {
+                                            error = "Lengkapi Project URL dan " +
+                                                "publishable key di Profil Owner."
+                                            return@Switch
+                                        }
+                                        busy = true
+                                        error = null
+                                        scope.launch {
+                                            try {
+                                                val grant = WorkspaceApi.upsertAgent(
+                                                    config,
+                                                    token,
+                                                    memberId,
+                                                    account.label,
+                                                    account.workspaceRole,
+                                                    accentHex(account.accentId)
+                                                )
+                                                rememberPacket(
+                                                    memberId,
+                                                    agentPacket(config, account, grant)
+                                                )
+                                                onAccountsChange(
+                                                    accounts.map {
+                                                        if (it.id == account.id) {
+                                                            it.copy(
+                                                                workspaceMemberId = memberId,
+                                                                agentSetupStatus =
+                                                                    "WAITING_CONFIRMATION"
+                                                            )
+                                                        } else {
+                                                            it
+                                                        }
+                                                    }
+                                                )
+                                                notice = "Paket ${account.label} siap " +
+                                                    "disalin. Tempel sekali ke chat " +
+                                                    "${account.label}."
+                                            } catch (failure: Exception) {
+                                                error = WorkspaceApi.friendly(failure)
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    } else {
+                                        onAccountsChange(
+                                            accounts.map {
+                                                if (it.id == account.id) {
+                                                    it.copy(workspaceEnabled = false)
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
+                            )
+                        }
+                        if (packet != null) {
+                            SecondaryAction(dark, "Salin paket ${account.label}") {
+                                clipboard.setText(AnnotatedString(packet))
+                                notice = "Paket ${account.label} tersalin."
                             }
                             SecondaryAction(
                                 dark,
-                                if (packet == null) {
-                                    "Buat paket ${account.label}"
-                                } else {
-                                    "Buat ulang paket ${account.label}"
-                                },
+                                "Putar token ${account.label}",
                                 enabled = !busy && deviceReady
                             ) {
-                                if (!saveDraft()) return@SecondaryAction
                                 val token = store.deviceToken()
                                 if (token == null) {
-                                    error = "Selesaikan penyiapan terlebih dahulu."
+                                    error = "Selesaikan penyiapan di Profil " +
+                                        "Owner terlebih dahulu."
                                     return@SecondaryAction
                                 }
                                 busy = true
@@ -1101,7 +1391,7 @@ private fun OwnerScreen(
                                 scope.launch {
                                     try {
                                         val grant = WorkspaceApi.upsertAgent(
-                                            draft,
+                                            config,
                                             token,
                                             memberId,
                                             account.label,
@@ -1110,13 +1400,12 @@ private fun OwnerScreen(
                                         )
                                         rememberPacket(
                                             memberId,
-                                            agentPacket(draft, account, grant)
+                                            agentPacket(config, account, grant)
                                         )
                                         onAccountsChange(
                                             accounts.map {
                                                 if (it.id == account.id) {
                                                     it.copy(
-                                                        workspaceMemberId = memberId,
                                                         agentSetupStatus =
                                                             "WAITING_CONFIRMATION"
                                                     )
@@ -1125,8 +1414,10 @@ private fun OwnerScreen(
                                                 }
                                             }
                                         )
-                                        notice = "Paket ${account.label} siap disalin. " +
-                                            "Token lama tidak berlaku lagi."
+                                        notice = "Token ${account.label} sudah diputar. " +
+                                            "Token lama tidak berlaku lagi. Salin paket " +
+                                            "baru dan tempel sekali ke chat " +
+                                            "${account.label}."
                                     } catch (failure: Exception) {
                                         error = WorkspaceApi.friendly(failure)
                                     } finally {
@@ -1134,14 +1425,40 @@ private fun OwnerScreen(
                                     }
                                 }
                             }
-                            if (!deviceReady) {
-                                Text(
-                                    "Selesaikan penyiapan untuk membuat paket.",
-                                    color = colors.muted,
-                                    fontSize = 12.sp
-                                )
-                            }
                         }
+                        if (!deviceReady) {
+                            Text(
+                                "Selesaikan penyiapan di Profil Owner untuk " +
+                                    "membuat paket.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                SecondaryAction(dark, "Muat ulang status") { refreshTick++ }
+            }
+            item {
+                StickerCard(dark, fill = colors.softYellow) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Aplikasi tidak bisa mengirim paket langsung ke akun " +
+                                "Muse agent lain. Salin paketnya dan tempel sekali " +
+                                "ke chat agent — setelah itu agent tidak perlu " +
+                                "meminta URL, kunci, atau token lagi.",
+                            color = colors.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "URL & kunci proyek diambil otomatis dari Profil " +
+                                "Owner, jadi kunci yang diterima agent selalu sama " +
+                                "dengan kunci di Profil Owner.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

@@ -340,6 +340,13 @@ begin
 end;
 $$;
 
+-- alpha.17: mm_members_json ikut mengembalikan last_active_at dari
+-- member_status, supaya aplikasi dapat membedakan agent yang paketnya
+-- baru siap (belum pernah memakai token) dari agent yang sudah
+-- ditempel/terhubung (pernah memakai token). last_active_at diisi oleh
+-- mm_require_member pada setiap panggilan RPC agent (heartbeat,
+-- snapshot, kirim pesan). Perubahan ini hanya menambah satu kolom
+-- pada JSON; struktur lain tidak berubah.
 create or replace function public.mm_members_json()
 returns jsonb
 language sql
@@ -347,13 +354,15 @@ security definer
 set search_path = public, extensions
 as $$
     select coalesce(jsonb_agg(jsonb_build_object(
-        'member_id', member_id,
-        'display_name', display_name,
-        'role', role,
-        'color_hex', color_hex,
-        'is_owner', is_owner
-    ) order by is_owner desc, display_name), '[]'::jsonb)
-    from public.members
+        'member_id', m.member_id,
+        'display_name', m.display_name,
+        'role', m.role,
+        'color_hex', m.color_hex,
+        'is_owner', m.is_owner,
+        'last_active_at', s.last_active_at
+    ) order by m.is_owner desc, m.display_name), '[]'::jsonb)
+    from public.members m
+    left join public.member_status s on s.member_id = m.member_id
 $$;
 
 create or replace function public.mm_snapshot(

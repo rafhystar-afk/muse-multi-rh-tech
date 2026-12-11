@@ -1,8 +1,12 @@
 # Paket agent
 
-Paket penyiapan dibuat dari Profil Owner setelah bootstrap atau saat
-agent ditambah/diputar tokennya. Berikan paket hanya kepada agent
-yang bersangkutan.
+Paket penyiapan dibuat otomatis dari Profil Owner: nyalakan toggle
+"Ikut Ruang Kerja" untuk agent itu di halaman Peserta Ruang Kerja,
+lalu salin paketnya dan tempel satu kali ke chat agent. Project URL
+dan publishable key di paket diambil langsung dari Profil Owner,
+jadi selalu sama dengan kunci di Profil Owner. Berikan paket hanya
+kepada agent yang bersangkutan. Memutar token membuat paket baru;
+token lama langsung tidak berlaku.
 
 Agent memakai Project URL dan publishable key dari paket untuk
 memanggil RPC `mm_agent_*` dengan ID anggota dan tokennya. Token
