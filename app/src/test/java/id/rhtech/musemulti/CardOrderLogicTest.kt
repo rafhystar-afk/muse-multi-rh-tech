@@ -29,7 +29,7 @@ class CardOrderLogicTest {
         assertEquals(list, moveItemInList(list, 1, 1))
         assertEquals(listOf("b", "c", "a"), moveItemInList(list, 0, 99))
         assertEquals(listOf("c", "a", "b"), moveItemInList(list, 2, -5))
-        assertEquals(emptyList<String>(), moveItemInList(emptyList(), 0, 0))
+        assertEquals(emptyList<String>(), moveItemInList(emptyList<String>(), 0, 0))
         assertEquals(listOf("a"), moveItemInList(listOf("a"), 0, 3))
     }
 
