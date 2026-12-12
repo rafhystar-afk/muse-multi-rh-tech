@@ -1,5 +1,7 @@
 package id.rhtech.musemulti.ui
 
+import android.os.Build
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -82,18 +84,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import id.rhtech.musemulti.AppUpdateInfo
 import id.rhtech.musemulti.ParticipantsScreen
 import id.rhtech.musemulti.R
@@ -107,6 +122,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -145,7 +161,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.12",
+    installedVersion: String = "3.0.0-alpha.13",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -207,8 +223,31 @@ fun AccountSwitcherScreen(
         accounts.firstOrNull { it.id == avatarEditingAccountId }
     }
 
+    // Lapisan latar untuk efek kaca buram homebar (alpha.13): isi
+    // halaman direkam ke GraphicsLayer, lalu homebar menggambar
+    // salinan buramnya (RenderEffect/BlurEffect, Android 12+) di
+    // balik pilnya. Di Android lama: kaca translusen tanpa blur.
+    val backdropLayer = rememberGraphicsLayer()
+    var contentPosition by remember { mutableStateOf(Offset.Zero) }
+
     MonitorCanvasBackground(modifier = modifier) {
         Box(modifier = Modifier.fillMaxSize()) {
+          Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { contentPosition = it.positionInRoot() }
+                .drawWithContent {
+                    backdropLayer.record(
+                        size = IntSize(
+                            size.width.roundToInt(),
+                            size.height.roundToInt()
+                        )
+                    ) {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawContent()
+                }
+          ) {
             Crossfade(
                 targetState = selectedHomeTab,
                 animationSpec = tween(durationMillis = 150),
@@ -317,8 +356,12 @@ fun AccountSwitcherScreen(
                 }
             }
 
+          }
+
             val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
-            EditorialBottomNavBar(
+            FrostedGlassHomeBar(
+                backdropLayer = backdropLayer,
+                contentPosition = contentPosition,
                 selectedTab = selectedHomeTab,
                 totalUnread = totalUnread,
                 hasUpdateAvailable = availableUpdate != null,
@@ -1740,65 +1783,111 @@ private fun TeamScreenScaffold(content: @Composable () -> Unit) {
     }
 }
 
-/** Bilah bawah alpha.10 (PENYIMPANGAN disengaja dari nav peraja, atas
- *  perintah Bos 12 Des 2026): 5 tab sama rata TANPA tombol "+" tengah —
- *  Beranda, Monitor, Ruang Kerja, Sesi, Tugas. Pengaturan pindah ke
- *  ikon gerigi di header (lihat LightPageHeader). Label selalu satu
- *  baris (maxLines=1, softWrap=false) — pelajaran dari bug "Sisa N%"
- *  alpha.9: teks yang melipat merusak tata letak di layar 360dp. */
+/** Menu bawah "homebar" alpha.13 (referensi Bos 12 Des 2026, warna
+ *  DIBALIK dari referensi): pil mengambang kaca buram terang, hanya
+ *  ikon tanpa label, lingkaran navy berisi di belakang ikon tab
+ *  aktif dengan ikon putih, ikon nonaktif abu-navy. Blur latar asli
+ *  memakai RenderEffect (BlurEffect) di Android 12+ (API 31+);
+ *  di bawah itu kaca translusen tanpa blur. Urutan dan tujuan tab
+ *  sama seperti alpha.12: Beranda, Monitor, Ruang Kerja, Sesi, Tugas. */
 @Composable
-private fun EditorialBottomNavBar(
+private fun FrostedGlassHomeBar(
+    backdropLayer: androidx.compose.ui.graphics.layer.GraphicsLayer,
+    contentPosition: Offset,
     selectedTab: HomeTab,
     totalUnread: Int,
     hasUpdateAvailable: Boolean,
     onTabSelected: (HomeTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MuseColors.NavBarBg,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-        shadowElevation = 8.dp
+    val blurLayer = rememberGraphicsLayer()
+    var barPosition by remember { mutableStateOf(Offset.Zero) }
+    val blurSupported = Build.VERSION.SDK_INT >= 31
+    val pillShape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .padding(horizontal = 20.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 14.dp)
+            .fillMaxWidth()
+            .height(64.dp)
+            .onGloballyPositioned { barPosition = it.positionInRoot() }
+            .shadow(14.dp, pillShape, clip = false)
+            .clip(pillShape)
+            .drawBehind {
+                if (blurSupported) {
+                    blurLayer.renderEffect = BlurEffect(30f, 30f, TileMode.Clamp)
+                    blurLayer.record(
+                        size = IntSize(
+                            size.width.roundToInt(),
+                            size.height.roundToInt()
+                        )
+                    ) {
+                        withTransform({
+                            translate(
+                                contentPosition.x - barPosition.x,
+                                contentPosition.y - barPosition.y
+                            )
+                        }) {
+                            drawLayer(backdropLayer)
+                        }
+                    }
+                    drawLayer(blurLayer)
+                }
+                // Lapisan kaca terang di atas blur (atau pengganti blur
+                // di Android lama): putih translusen + kilau atas.
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (blurSupported) 0.58f else 0.84f),
+                            Color.White.copy(alpha = if (blurSupported) 0.40f else 0.74f)
+                        )
+                    )
+                )
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.65f), pillShape)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BottomNavIconItem(
+            HomeBarItem(
                 icon = Icons.Rounded.Home,
                 label = "Beranda",
                 selected = selectedTab == HomeTab.ACCOUNTS,
                 badgeCount = totalUnread,
+                modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(HomeTab.ACCOUNTS) }
             )
-            BottomNavIconItem(
+            HomeBarItem(
                 icon = Icons.Rounded.QueryStats,
                 label = "Monitor",
                 selected = selectedTab == HomeTab.MONITOR,
+                modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(HomeTab.MONITOR) }
             )
-            BottomNavIconItem(
+            HomeBarItem(
                 icon = Icons.Rounded.ChatBubbleOutline,
                 label = "Ruang Kerja",
                 selected = selectedTab == HomeTab.WORKSPACE,
+                modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(HomeTab.WORKSPACE) }
             )
-            BottomNavIconItem(
+            HomeBarItem(
                 icon = Icons.Rounded.Memory,
                 label = "Sesi",
                 selected = selectedTab == HomeTab.SESSIONS,
+                modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(HomeTab.SESSIONS) }
             )
-            BottomNavIconItem(
+            HomeBarItem(
                 icon = Icons.Rounded.TaskAlt,
                 label = "Tugas",
                 selected = selectedTab == HomeTab.TASKS,
                 badgeCount = if (hasUpdateAvailable) 1 else 0,
+                modifier = Modifier.weight(1f),
                 onClick = { onTabSelected(HomeTab.TASKS) }
             )
         }
@@ -1806,58 +1895,51 @@ private fun EditorialBottomNavBar(
 }
 
 @Composable
-private fun BottomNavIconItem(
+private fun HomeBarItem(
     icon: ImageVector,
     label: String,
     selected: Boolean,
     badgeCount: Int = 0,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val tint = if (selected) MuseColors.NavIconActive else MuseColors.NavIconInactive
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center
     ) {
+        if (selected) {
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0A2540))
+            )
+        }
         Box {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp)
+                contentDescription = null,
+                tint = if (selected) Color.White else Color(0xFF5B6B82),
+                modifier = Modifier.size(24.dp)
             )
             if (badgeCount > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-2).dp)
+                        .offset(x = 5.dp, y = (-3).dp)
                         .size(9.dp)
                         .clip(CircleShape)
                         .background(MuseColors.StatusDanger)
                 )
             }
         }
-        // Label selalu satu baris, tidak pernah melipat (alpha.9).
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = tint,
-            maxLines = 1,
-            softWrap = false
-        )
-        // Titik penanda tab aktif; placeholder transparan bila tidak
-        // aktif agar tinggi semua item tetap sama.
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(
-                    if (selected) MuseColors.Accent else Color.Transparent
-                )
-        )
     }
 }
 

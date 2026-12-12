@@ -4,56 +4,38 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.12 — Profil Owner diatur langsung di Pengaturan Ruang
-> Kerja + mode kompatibel data lama dihapus.** Selain perubahan di bawah,
-> tampilan dan fungsi setiap halaman tetap identik dengan v3.0.0-alpha.11
-> (gerigi kecil di Ruang Kerja, navigasi 5 tab, daftar Unduhan, perbaikan
-> "Sisa N%" Monitor, perbaikan pemeriksa update alpha.8, tema light-only,
-> maskot, deck, Monitor, Sesi, Pengaturan peraja).
+> **v3.0.0-alpha.13 — Ruang Kerja minimalis + menu bawah "homebar"
+> kaca buram.** Atas perintah Bos 12 Des 2026 mengikuti mockup yang
+> disetujui + referensi homebar (warna dibalik dari referensi).
 >
-> **Profil Owner inline (perintah Bos 12 Des 2026):** tombol "Buka Profil
-> Owner" DIHILANGKAN dan halaman Profil Owner terpisah DIPENSIUNKAN.
-> Kartu "Profil Owner" di halaman "Pengaturan Ruang Kerja" kini formulir
-> yang langsung bisa diedit di halaman itu: panggilan Owner, nama
-> tampilan, ID anggota Owner, sakelar Aktifkan Ruang Kerja, nama ruang,
-> Project URL Supabase, publishable/anon key (termasking), tombol
-> "Simpan konfigurasi" + umpan balik tersimpan — satu draf, satu jalur
-> simpan, validasi yang sama seperti sebelumnya. Langkah 3 penyiapan
-> ("Selesaikan penyiapan": pendaftaran perangkat + paket agent) dan
-> kartu "Paket agent" ikut pindah ke halaman ini, jadi SEGALA persiapan
-> Ruang Kerja ada di satu halaman: Status + "Uji koneksi", Profil Owner,
-> Peserta ("Buka Peserta Ruang Kerja" tetap), Berbagi File (Drive),
-> Paket agent, Penyiapan backend 1-2-3. Tombol SetupNeeded di tab Ruang
-> Kerja/Tugas kini "Buka Pengaturan Ruang Kerja".
+> **Ruang Kerja minimalis:** header ramping (judul + status kecil
+> bertitik hijau "N peserta \u00b7 terhubung" + gerigi kecil), baris peserta
+> berupa avatar lingkaran + nama kecil TANPA kotak/chip (ketuk membuka
+> muse.ai agent itu, tahan lama @mention, avatar Bos tidak membuka
+> apa-apa), pesan ringkas (avatar kecil, nama + jam sebaris, gelembung
+> putih ramping berbingkai tipis; pesan Bos rata kanan gelembung navy
+> dengan jam di bawah), kartu file Drive dan tarik pesan tetap bekerja,
+> @mention di badan pesan disorot. Persetujuan/pilihan menjadi BILAH
+> TIPIS di atas composer yang HANYA tampil bila ada yang menunggu
+> keputusan ("1 persetujuan menunggu \u00b7 Lihat"); galat muat tidak pernah
+> ditampilkan mentah di halaman — bilahnya disembunyikan diam-diam dan
+> dicoba lagi pada polling berikutnya. Composer menjadi satu bilah
+> membulat menyatu: lampiran di kiri dalam, kolom tulis, tombol kirim
+> lingkaran navy di kanan dalam.
 >
-> **Mode kompatibel data lama DIHAPUS (perintah Bos 12 Des 2026):**
-> toggle, field URL backend relay, pembacaan tabel bridge_* lama, dan
-> penulisan lewat relay PHP lama semuanya dihilangkan. Ruang Kerja dan
-> Tugas SELALU memakai backend Supabase SQL-only (RPC mm_*). Nilai
-> tersimpan lama diabaikan dengan aman (kuncinya dibersihkan saat
-> konfigurasi berikutnya disimpan; data Ruang Kerja tidak dihapus).
-> Pengguna yang dulu menyalakan mode kompatibel akan beralih ke
-> SQL-only setelah update; data bridge lama tidak lagi dibaca aplikasi.
+> **Menu bawah homebar (seluruh aplikasi):** pil mengambang kaca buram
+> terang, hanya ikon tanpa label, lingkaran navy berisi di belakang
+> ikon tab aktif (ikon putih), ikon nonaktif abu-navy. Blur latar asli
+> memakai RenderEffect (BlurEffect) di Android 12+; di Android lama
+> kaca translusen tanpa blur. Urutan dan tujuan tab sama: Beranda,
+> Monitor, Ruang Kerja, Sesi, Tugas. Lencana pesan belum dibaca dan
+> titik pembaruan tetap tampil di ikon.
 >
-> **Navigasi (alpha.10, tetap):** pil filter "Baru" diganti tombol
-> "Tambah" (lembar Tambah Akun yang sama); tombol "+" di header
-> Beranda/Monitor/Sesi diganti ikon gerigi → halaman Pengaturan; menu
-> bawah kini 5 tab sama rata TANPA tombol "+" tengah: **Beranda, Monitor,
-> Ruang Kerja, Sesi, Tugas**. Label tab selalu satu baris (pelajaran dari
-> bug "Sisa N%" alpha.9).
+> Selain itu tampilan dan fungsi setiap halaman tetap seperti
+> v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
-> **Halaman tim kembali (dari kode dorman alpha.6):** tab Ruang Kerja
-> (chat tim, strip Persetujuan/Pilihan, kartu file Drive, ketuk avatar →
-> muse.ai agent itu, @mention) dan tab Tugas (tugas + langkah dengan
-> progres per item). Tanpa SQL rerun.
->
-> **Unduhan:** unduhan blob dari muse.ai sudah aktif end-to-end sejak
-> alpha.2 (hook + bridge + DownloadListener) dan kini TERCATAT — daftar
-> "Unduhan" di Pengaturan menampilkan nama, ukuran, tanggal; ketuk untuk
-> membuka. Batas tetap: hanya origin muse.ai, maks. 200 MB.
-
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.12 (versionCode 30012)
+- **Versi saat ini:** v3.0.0-alpha.13 (versionCode 30013)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

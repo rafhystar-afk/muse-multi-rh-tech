@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -75,12 +77,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.rhtech.musemulti.ui.HomeTab
@@ -361,6 +368,55 @@ private data class MemberOpenPrompt(
     val account: MuseAccount? = null
 )
 
+/** Ringkasan bilah persetujuan/pilihan (alpha.13): hanya item yang
+ *  masih menunggu keputusan. Null = tidak ada yang menunggu, bilah
+ *  tidak ditampilkan sama sekali. */
+internal fun pendingDecisionSummary(
+    pendingApprovals: Int,
+    pendingChoiceSets: Int
+): String? {
+    val parts = mutableListOf<String>()
+    if (pendingApprovals > 0) parts += "$pendingApprovals persetujuan menunggu"
+    if (pendingChoiceSets > 0) parts += "$pendingChoiceSets pilihan menunggu"
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** Potongan teks pesan: biasa atau @mention (untuk penyorotan). */
+internal data class MentionSegment(val text: String, val isMention: Boolean)
+
+internal fun mentionSegments(body: String): List<MentionSegment> {
+    val regex = Regex("@[A-Za-z0-9_.-]+")
+    val segments = mutableListOf<MentionSegment>()
+    var last = 0
+    for (match in regex.findAll(body)) {
+        if (match.range.first > last) {
+            segments += MentionSegment(body.substring(last, match.range.first), false)
+        }
+        segments += MentionSegment(match.value, true)
+        last = match.range.last + 1
+    }
+    if (last < body.length) segments += MentionSegment(body.substring(last), false)
+    return segments.ifEmpty { listOf(MentionSegment(body, false)) }
+}
+
+@Composable
+private fun MentionText(body: String, color: Color, mentionColor: Color) {
+    val annotated = remember(body, mentionColor) {
+        buildAnnotatedString {
+            mentionSegments(body).forEach { segment ->
+                if (segment.isMention) {
+                    withStyle(
+                        SpanStyle(color = mentionColor, fontWeight = FontWeight.Bold)
+                    ) { append(segment.text) }
+                } else {
+                    append(segment.text)
+                }
+            }
+        }
+    }
+    Text(annotated, color = color, fontSize = 15.sp, lineHeight = 21.sp)
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(
@@ -394,7 +450,12 @@ fun WorkspaceScreen(
     var busy by remember { mutableStateOf(false) }
     var busyDecision by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // Galat muat TIDAK pernah ditampilkan mentah (alpha.13): snapshot
+    // gagal -> catatan umum yang tenang; persetujuan/pilihan gagal ->
+    // bilahnya disembunyikan diam-diam dan dicoba lagi pada polling
+    // berikutnya. actionError hanya untuk aksi Bos (kirim/tarik/putuskan).
+    var loadFailed by remember { mutableStateOf(false) }
+    var actionError by remember { mutableStateOf<String?>(null) }
     var decidingApproval by remember { mutableStateOf<Pair<ApprovalRecord, String>?>(null) }
     var decisionNote by remember { mutableStateOf("") }
     var decidingChoice by remember {
@@ -408,11 +469,25 @@ fun WorkspaceScreen(
     suspend fun refresh() {
         try {
             snapshot = WorkspaceApi.snapshot(config, token)
-            approvals = WorkspaceApi.approvals(config, token)
-            choiceSets = WorkspaceApi.choiceSets(config, token)
-            error = null
+            loadFailed = false
         } catch (failure: Exception) {
-            error = WorkspaceApi.friendly(failure)
+            loadFailed = true
+        }
+        // Persetujuan & pilihan dimuat terpisah: bila backend belum
+        // punya fungsinya (SQL penyiapan belum dijalankan ulang),
+        // bilahnya cukup disembunyikan — chat tetap jalan dan tidak
+        // ada teks galat mentah di halaman.
+        try {
+            approvals = WorkspaceApi.approvals(config, token)
+        } catch (failure: Exception) {
+            approvals = emptyList()
+            sectionsExpanded = false
+        }
+        try {
+            choiceSets = WorkspaceApi.choiceSets(config, token)
+        } catch (failure: Exception) {
+            choiceSets = emptyList()
+            sectionsExpanded = false
         }
     }
 
@@ -472,60 +547,99 @@ fun WorkspaceScreen(
     }
 
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        PageTitle(
-            dark,
-            "Ruang Kerja",
-            snapshot?.members?.takeIf { it.isNotEmpty() }
-                ?.let { "${it.size} agent · terhubung" }
-                ?: "Obrolan tim",
-            actions = {
-                IconButton(
-                    onClick = onOpenWorkspaceSettings,
-                    modifier = Modifier.size(36.dp)
+        // Header ramping (alpha.13, mockup minimalis): judul + status
+        // kecil bertitik hijau + gerigi kecil di kanan atas.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Ruang Kerja",
+                    color = colors.ink,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = "Pengaturan Ruang Kerja",
-                        tint = colors.muted,
-                        modifier = Modifier.size(20.dp)
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (loadFailed) colors.amber else colors.green)
+                    )
+                    Text(
+                        snapshot?.members?.takeIf { it.isNotEmpty() }
+                            ?.let { "${it.size} peserta \u00b7 terhubung" }
+                            ?: "Obrolan tim",
+                        color = colors.muted,
+                        fontSize = 13.sp,
+                        maxLines = 1
                     )
                 }
             }
-        )
+            IconButton(
+                onClick = onOpenWorkspaceSettings,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = "Pengaturan Ruang Kerja",
+                    tint = colors.muted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        // Baris peserta: avatar lingkaran ramping + nama kecil, tanpa
+        // kotak/chip. Ketuk membuka muse.ai agent itu, tahan lama
+        // menyisipkan @mention, avatar Bos tidak membuka apa-apa.
         snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(members, key = { it.id }) { member ->
-                    Box(
-                        Modifier.combinedClickable(
-                            onClick = { openMember(member) },
-                            onLongClick = {
-                                draft = (draft.trimEnd() + " @${member.id} ").trimStart()
-                            }
-                        )
+                    Column(
+                        Modifier
+                            .width(52.dp)
+                            .combinedClickable(
+                                onClick = { openMember(member) },
+                                onLongClick = {
+                                    draft = (draft.trimEnd() + " @${member.id} ").trimStart()
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { openMember(member) },
-                            label = { Text("@${member.id}") },
-                            leadingIcon = {
-                                Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            parseHexColor(member.colorHex, colors.navy)
-                                        )
-                                )
-                            }
+                        AvatarBadge(
+                            member.displayName.take(1).uppercase(),
+                            parseHexColor(member.colorHex, colors.navy),
+                            44
+                        )
+                        Text(
+                            member.id,
+                            color = colors.muted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .padding(horizontal = 16.dp)
+                    .background(colors.line)
+            )
         }
-        if (snapshot == null && error == null) {
+        if (snapshot == null && !loadFailed) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.navy)
             }
@@ -545,191 +659,230 @@ fun WorkspaceScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (visible.isEmpty()) {
                         item {
-                            NovuCard(dark) {
-                                Text(
-                                    "Belum ada pesan. Mulai percakapan tim di sini.",
-                                    color = colors.muted
-                                )
-                            }
+                            Text(
+                                if (loadFailed) {
+                                    "Belum bisa memuat Ruang Kerja. " +
+                                        "Tarik untuk mencoba lagi."
+                                } else {
+                                    "Belum ada pesan. Mulai percakapan tim di sini."
+                                },
+                                color = colors.muted,
+                                fontSize = 14.sp
+                            )
                         }
                     }
                     items(visible, key = { it.id }) { message ->
                         val member = snapshot?.members?.firstOrNull { it.id == message.memberId }
                         val mine = message.memberId == config.owner.memberId
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
-                        ) {
-                            if (!mine) {
+                        val memberColor = parseHexColor(
+                            member?.colorHex ?: "", colors.navy
+                        )
+                        if (mine) {
+                            // Pesan Bos: gelembung navy rata kanan, jam di bawah.
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.widthIn(max = 320.dp),
+                                    shape = RoundedCornerShape(
+                                        topStart = 18.dp, topEnd = 6.dp,
+                                        bottomStart = 18.dp, bottomEnd = 18.dp
+                                    ),
+                                    color = colors.navyCard,
+                                    contentColor = Color.White,
+                                    shadowElevation = 1.dp
+                                ) {
+                                    Column(
+                                        Modifier.padding(
+                                            horizontal = 14.dp, vertical = 10.dp
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        MentionText(
+                                            message.body, Color.White, colors.accentBlue
+                                        )
+                                        if (message.fileUrl.isNotBlank()) {
+                                            FileCard(
+                                                dark = dark,
+                                                message = message,
+                                                onOpen = { openUrl(context, message.fileUrl) }
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        WorkspaceApi.messageTime(message.createdAt),
+                                        color = colors.muted,
+                                        fontSize = 11.sp
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    WorkspaceApi.retract(
+                                                        config, token, message.id
+                                                    )
+                                                    refresh()
+                                                } catch (failure: Exception) {
+                                                    actionError =
+                                                        WorkspaceApi.friendly(failure)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Tarik pesan",
+                                            tint = colors.muted,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            // Pesan agent: avatar kecil, nama + jam sebaris,
+                            // gelembung putih ramping berbingkai tipis.
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Box(
                                     Modifier.combinedClickable(
                                         onClick = { member?.let { openMember(it) } },
                                         onLongClick = {
-                                            draft = (draft.trimEnd() + " @${message.memberId} ").trimStart()
+                                            draft = (draft.trimEnd() +
+                                                " @${message.memberId} ").trimStart()
                                         }
                                     )
                                 ) {
                                     AvatarBadge(
-                                        (member?.displayName ?: message.memberId).take(1)
-                                            .uppercase(),
-                                        parseHexColor(member?.colorHex ?: "", colors.navy),
-                                        36
+                                        (member?.displayName ?: message.memberId)
+                                            .take(1).uppercase(),
+                                        memberColor,
+                                        32
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(if (mine) 0.84f else 0.78f),
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (mine) colors.navyCard else colors.card,
-                                contentColor = if (mine) Color.White else colors.ink,
-                                shadowElevation = 2.dp
-                            ) {
                                 Column(
-                                    Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         Text(
-                                            if (mine) {
-                                                config.owner.callName
-                                            } else {
-                                                member?.displayName ?: message.memberId
-                                            },
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (mine) Color.White else colors.ink,
-                                            modifier = Modifier.weight(1f)
+                                            member?.displayName ?: message.memberId,
+                                            color = memberColor,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1
                                         )
-                                        if (mine) {
-                                            IconButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        try {
-                                                            WorkspaceApi.retract(
-                                                                config,
-                                                                token,
-                                                                message.id
-                                                            )
-                                                            refresh()
-                                                        } catch (failure: Exception) {
-                                                            error = WorkspaceApi.friendly(failure)
-                                                        }
+                                        Text(
+                                            WorkspaceApi.messageTime(message.createdAt),
+                                            color = colors.muted,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Surface(
+                                        modifier = Modifier.widthIn(max = 320.dp),
+                                        shape = RoundedCornerShape(
+                                            topStart = 6.dp, topEnd = 18.dp,
+                                            bottomStart = 18.dp, bottomEnd = 18.dp
+                                        ),
+                                        color = colors.card,
+                                        contentColor = colors.ink,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp, colors.line
+                                        ),
+                                        shadowElevation = 1.dp
+                                    ) {
+                                        Column(
+                                            Modifier.padding(
+                                                horizontal = 12.dp, vertical = 10.dp
+                                            ),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            MentionText(
+                                                message.body, colors.ink, colors.navy
+                                            )
+                                            if (message.fileUrl.isNotBlank()) {
+                                                FileCard(
+                                                    dark = dark,
+                                                    message = message,
+                                                    onOpen = {
+                                                        openUrl(context, message.fileUrl)
                                                     }
-                                                },
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Filled.Delete,
-                                                    contentDescription = "Tarik pesan",
-                                                    tint = colors.accentBlue,
-                                                    modifier = Modifier.size(17.dp)
                                                 )
                                             }
                                         }
                                     }
-                                    Text(
-                                        message.body,
-                                        color = if (mine) Color.White else colors.ink
-                                    )
-                                    if (message.fileUrl.isNotBlank()) {
-                                        FileCard(
-                                            dark = dark,
-                                            message = message,
-                                            onOpen = { openUrl(context, message.fileUrl) }
-                                        )
-                                    }
-                                    Text(
-                                        WorkspaceApi.messageTime(message.createdAt),
-                                        color = if (mine) {
-                                            Color.White.copy(alpha = 0.7f)
-                                        } else {
-                                            colors.muted
-                                        },
-                                        fontSize = 11.sp
-                                    )
                                 }
                             }
                         }
-                    }
-                    error?.let { text ->
-                        item { Text(text, color = colors.red, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
         }
         val pendingApprovals = approvals.filter { it.status == "pending" }
+        val pendingChoiceSets = choiceSets.count { it.status != "decided" }
+        val decisionSummary = pendingDecisionSummary(
+            pendingApprovals.size, pendingChoiceSets
+        )
         val sortedApprovals = approvals.sortedWith(
             compareByDescending<ApprovalRecord> { it.status == "pending" }
                 .thenByDescending { it.id }
         )
         val members = snapshot?.members.orEmpty()
-        if (approvals.isNotEmpty() || choiceSets.isNotEmpty()) {
-            Row(
-                Modifier
+        // Bilah tipis di atas composer (alpha.13): HANYA tampil bila ada
+        // persetujuan/pilihan yang menunggu keputusan. Galat muat tidak
+        // pernah ditampilkan — bilahnya disembunyikan diam-diam.
+        if (decisionSummary != null) {
+            Surface(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.canvas)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clickable { sectionsExpanded = !sectionsExpanded },
+                shape = RoundedCornerShape(999.dp),
+                color = colors.softAmber,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, colors.amber.copy(alpha = 0.45f)
+                )
             ) {
-                if (pendingApprovals.isNotEmpty()) {
-                    Box(Modifier.weight(1f)) {
-                        NovuCard(dark, fill = colors.softAmber, onClick = {
-                            sectionsExpanded = !sectionsExpanded
-                        }) {
-                            Text(
-                                "Persetujuan menunggu • ${pendingApprovals.size}",
-                                color = colors.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                } else if (approvals.isNotEmpty()) {
-                    Box(Modifier.weight(1f)) {
-                        NovuCard(dark, fill = colors.softAmber, onClick = {
-                            sectionsExpanded = !sectionsExpanded
-                        }) {
-                            Text(
-                                "Persetujuan • ${approvals.size}",
-                                color = colors.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                if (choiceSets.isNotEmpty()) {
-                    Box(Modifier.weight(1f)) {
-                        NovuCard(dark, fill = colors.lightBlue, onClick = {
-                            sectionsExpanded = !sectionsExpanded
-                        }) {
-                            Text(
-                                "Pilihan untuk Bos • ${choiceSets.size}",
-                                color = colors.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = { sectionsExpanded = !sectionsExpanded },
-                    modifier = Modifier.size(40.dp)
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        if (sectionsExpanded) Icons.Filled.ExpandLess
-                        else Icons.Filled.ExpandMore,
-                        contentDescription = if (sectionsExpanded) "Tutup" else "Buka",
-                        tint = colors.ink
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(colors.amber)
+                    )
+                    Text(
+                        decisionSummary,
+                        color = colors.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (sectionsExpanded) "Tutup" else "Lihat",
+                        color = colors.navy,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1
                     )
                 }
             }
@@ -806,67 +959,117 @@ fun WorkspaceScreen(
                 }
             }
         }
-        Row(
-            Modifier
+        actionError?.let { text ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text,
+                    color = colors.red,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = { actionError = null },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Tutup pesan galat",
+                        tint = colors.muted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        // Composer menyatu (alpha.13): satu bilah membulat, lampiran di
+        // kiri dalam, tombol kirim lingkaran navy di kanan dalam.
+        Surface(
+            modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.card)
-                .padding(12.dp),
-            verticalAlignment = Alignment.Bottom
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = colors.card,
+            border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
+            shadowElevation = 2.dp
         ) {
-            IconButton(
-                onClick = { if (driveEnabled) showFileDialog = true },
-                enabled = driveEnabled,
-                modifier = Modifier.size(48.dp)
+            Row(
+                Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Filled.AttachFile,
-                    contentDescription = "Lampirkan berkas Drive",
-                    tint = if (driveEnabled) colors.ink else colors.muted
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            Box(Modifier.weight(1f)) {
-                TextFieldBox(
-                    dark,
-                    draft,
-                    { draft = it.take(2000) },
-                    "tulis pesan disini",
-                    singleLine = false
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = colors.navy,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable {
-                        val text = draft.trim()
-                        if (text.isEmpty() || busy) return@clickable
-                        busy = true
-                        scope.launch {
-                            try {
-                                WorkspaceApi.send(config, token, text)
-                                draft = ""
-                                refresh()
-                            } catch (failure: Exception) {
-                                error = WorkspaceApi.friendly(failure)
-                            } finally {
-                                busy = false
-                            }
+                IconButton(
+                    onClick = { if (driveEnabled) showFileDialog = true },
+                    enabled = driveEnabled,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.AttachFile,
+                        contentDescription = "Lampirkan berkas Drive",
+                        tint = if (driveEnabled) colors.ink else colors.muted,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(2000) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    textStyle = TextStyle(color = colors.ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(colors.navy),
+                    maxLines = 4,
+                    decorationBox = { inner ->
+                        if (draft.isEmpty()) {
+                            Text(
+                                "Tulis pesan\u2026",
+                                color = colors.muted,
+                                fontSize = 15.sp
+                            )
                         }
-                    },
-                contentColor = Color.White
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            Modifier.size(22.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Kirim")
+                        inner()
+                    }
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = colors.navy,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clickable {
+                            val text = draft.trim()
+                            if (text.isEmpty() || busy) return@clickable
+                            busy = true
+                            actionError = null
+                            scope.launch {
+                                try {
+                                    WorkspaceApi.send(config, token, text)
+                                    draft = ""
+                                    refresh()
+                                } catch (failure: Exception) {
+                                    actionError = WorkspaceApi.friendly(failure)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                    contentColor = Color.White
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Kirim",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1007,7 +1210,7 @@ fun WorkspaceScreen(
                                     decidingApproval = null
                                     refresh()
                                 } catch (failure: Exception) {
-                                    error = WorkspaceApi.friendly(failure)
+                                    actionError = WorkspaceApi.friendly(failure)
                                 } finally {
                                     busyDecision = false
                                 }
@@ -1050,7 +1253,7 @@ fun WorkspaceScreen(
                                     decidingChoice = null
                                     refresh()
                                 } catch (failure: Exception) {
-                                    error = WorkspaceApi.friendly(failure)
+                                    actionError = WorkspaceApi.friendly(failure)
                                 } finally {
                                     busyDecision = false
                                 }
