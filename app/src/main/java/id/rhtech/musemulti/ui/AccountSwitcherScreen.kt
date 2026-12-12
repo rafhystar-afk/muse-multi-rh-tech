@@ -179,7 +179,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.18",
+    installedVersion: String = "4.0.0",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -613,7 +613,7 @@ private fun AccountsPage(
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Clean airy header with large transparent 3-mascot PNG trio
+        // Clean airy header with the Muse Multi Cards logo (alpha.19)
         item(key = "cards_header", contentType = "header") {
             Column(
                 modifier = Modifier
@@ -633,12 +633,12 @@ private fun AccountsPage(
                         modifier = Modifier.weight(1f)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_muse_mascots),
-                            contentDescription = "3 Maskot Muse Berjubah Perang",
-                            contentScale = ContentScale.Fit,
+                            painter = painterResource(id = R.drawable.logo_muse_multi_cards),
+                            contentDescription = "Logo Muse Multi Cards",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .height(44.dp)
-                                .width(88.dp)
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

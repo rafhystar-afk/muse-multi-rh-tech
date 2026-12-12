@@ -53,6 +53,15 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v3.0.0-alpha.8", "3.0.0-alpha.8"))
     }
 
+    // (f) v4.0.0 stabil lebih baru dari alpha terakhir v3.0.0-alpha.18;
+    // terpasang 4.0.0 tidak ditawari update hantu.
+    @Test
+    fun v4StableIsNewerThanLastAlpha() {
+        assertTrue(isUpdateAvailable("v4.0.0", "3.0.0-alpha.18"))
+        assertFalse(isUpdateAvailable("v4.0.0", "4.0.0"))
+        assertFalse(isUpdateAvailable("v3.0.0-alpha.18", "4.0.0"))
+    }
+
     @Test
     fun normalizeTagVersionKeepsAlphaSuffix() {
         assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))

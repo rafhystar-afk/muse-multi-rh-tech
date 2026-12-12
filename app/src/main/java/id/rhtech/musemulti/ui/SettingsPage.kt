@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,12 +35,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +77,9 @@ fun SettingsPage(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        // alpha.19: ruang bawah cukup agar kartu terakhir tidak
+        // tertutup homebar mengambang.
+        contentPadding = PaddingValues(bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "settings_header", contentType = "header") {
@@ -119,13 +122,15 @@ fun SettingsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // alpha.19: logo resmi Muse Multi Cards
+                            // menggantikan maskot plush lama.
                             Image(
-                                painter = painterResource(id = R.drawable.ic_muse_mascots),
-                                contentDescription = "Muse Multi",
-                                contentScale = ContentScale.Fit,
+                                painter = painterResource(id = R.drawable.logo_muse_multi_cards),
+                                contentDescription = "Logo Muse Multi Cards",
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(72.dp)
-                                    .height(36.dp)
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -158,7 +163,7 @@ fun SettingsPage(
                                 enabled = !isCheckingUpdate,
                                 shape = CircleShape,
                                 color = if (availableUpdate != null) MuseColors.Accent else MuseColors.TextPrimary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1.4f)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -199,7 +204,8 @@ fun SettingsPage(
                                 },
                                 shape = CircleShape,
                                 color = MuseColors.SurfaceSoft,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -271,21 +277,28 @@ fun SettingsPage(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // alpha.19: tombol utama lebih lebar +
+                                // teks sedikit lebih kecil agar label
+                                // penuh tidak terpotong.
                                 Surface(
                                     onClick = onOpenWorkspaceSettings,
                                     shape = CircleShape,
                                     color = MuseColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1.7f)
                                 ) {
                                     Box(
-                                        modifier = Modifier.height(44.dp),
+                                        modifier = Modifier
+                                            .height(44.dp)
+                                            .padding(horizontal = 12.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "Pengaturan Ruang Kerja",
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                                             color = Color.White,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -326,7 +339,7 @@ fun SettingsPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                            .padding(18.dp)
                     ) {
                         Text(
                             text = "Preferensi",
@@ -394,7 +407,12 @@ fun SettingsPage(
                                     )
                                 }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
                                 Text(
                                     text = "Memori WebView",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -403,7 +421,8 @@ fun SettingsPage(
                                 Text(
                                     text = "$warmCount tab di RAM • ${formatBytes(profileStorageBytes)} data profil",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary
+                                    color = MuseColors.TextSecondary,
+                                    maxLines = 2
                                 )
                             }
                         }
