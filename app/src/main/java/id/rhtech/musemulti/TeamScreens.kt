@@ -1,7 +1,14 @@
 package id.rhtech.musemulti
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -53,6 +60,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -89,6 +97,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.sp
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.MuseAccount
@@ -96,6 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 
 /**
@@ -307,15 +317,94 @@ private fun openUrl(context: android.content.Context, url: String) {
     }
 }
 
+/** Baris terakhir SQL penyiapan lengkap — penanda kelengkapan salinan. */
+internal const val SETUP_SQL_LAST_LINE =
+    "select 'Muse Multi RH Tech SQL-only backend siap. " +
+        "Kembali ke aplikasi lalu tekan Selesaikan penyiapan.' as hasil;"
+
+/** Ganti placeholder hash pada teks aset UTUH (murni, diuji unit test):
+ *  tidak ada pemotongan di sini — seluruh teks aset dipertahankan. */
+internal fun renderSetupSql(assetText: String, bootstrapHash: String): String =
+    assetText.replace("__BOOTSTRAP_HASH__", bootstrapHash)
+
+/** Jumlah baris teks (baris terakhir tanpa newline tetap dihitung). */
+internal fun setupSqlLineCount(sql: String): Int =
+    if (sql.isEmpty()) 0 else sql.count { it == '\n' } +
+        if (sql.endsWith("\n")) 0 else 1
+
+/** Format angka Indonesia untuk umpan balik, mis. 1303 -> "1.303". */
+internal fun formatCountId(value: Int): String =
+    String.format(Locale("id", "ID"), "%,d", value)
+
 /** Bangun SQL penyiapan dari aset + hash rahasia bootstrap (SATU
- *  implementasi, dipakai Pengaturan Ruang Kerja). Null bila rahasia
- *  tidak dapat dibuat. */
-private fun buildSetupSql(context: android.content.Context, store: TeamStore): String? {
+ *  implementasi, dipakai Pengaturan Ruang Kerja). Seluruh byte aset
+ *  dibaca sebagai UTF-8; hasilnya diverifikasi lengkap (berakhir
+ *  dengan select "backend siap", placeholder sudah terganti) sebelum
+ *  disalin/disimpan. Null bila rahasia tidak dapat dibuat atau aset
+ *  tidak lengkap. */
+private fun buildSetupSql(context: Context, store: TeamStore): String? {
     val secret = store.bootstrapSecret(create = true) ?: return null
-    return context.assets.open("supabase_setup.sql")
-        .bufferedReader().use { it.readText() }
-        .replace("__BOOTSTRAP_HASH__", TeamStore.sha256Hex(secret))
+    val assetText = context.assets.open("supabase_setup.sql")
+        .use { it.readBytes().toString(Charsets.UTF_8) }
+    val sql = renderSetupSql(assetText, TeamStore.sha256Hex(secret))
+    if (!sql.trimEnd().endsWith(SETUP_SQL_LAST_LINE)) return null
+    if (sql.contains("__BOOTSTRAP_HASH__")) return null
+    return sql
 }
+
+/** Salin teks UTUH ke clipboard dalam satu ClipData, lalu baca kembali
+ *  dan bandingkan panjangnya. Mengembalikan true hanya bila clipboard
+ *  benar-benar memegang teks lengkap (menangkap pemotongan OEM). */
+private fun copyCompleteText(context: Context, label: String, text: String): Boolean {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE)
+        as? ClipboardManager ?: return false
+    manager.setPrimaryClip(ClipData.newPlainText(label, text))
+    val copied = manager.primaryClip
+        ?.takeIf { it.itemCount > 0 }
+        ?.getItemAt(0)?.coerceToText(context)?.toString()
+    return copied != null && copied.length == text.length && copied == text
+}
+
+/** Cadangan bila clipboard memotong: simpan SQL lengkap sebagai berkas
+ *  .sql di folder Unduhan (MediaStore, tanpa izin tambahan di
+ *  Android 10+; di bawahnya folder Unduhan khusus aplikasi).
+ *  Mengembalikan nama berkas, atau null bila gagal. */
+private fun saveSetupSqlFile(context: Context, sql: String): String? {
+    val name = "muse-multi-rh-tech-setup.sql"
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/sql")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+            ) ?: return null
+            context.contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(sql.toByteArray(Charsets.UTF_8))
+            } ?: return null
+            val done = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            context.contentResolver.update(uri, done, null, null)
+        } else {
+            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: return null
+            dir.mkdirs()
+            File(dir, name).writeText(sql, Charsets.UTF_8)
+        }
+        name
+    }.getOrNull()
+}
+
+/** Urutan tumpukan profil: Owner dulu, lalu agent menurut nama. */
+internal fun orderedMembersForStack(members: List<MemberRecord>): List<MemberRecord> =
+    members.sortedWith(
+        compareByDescending<MemberRecord> { it.isOwner }
+            .thenBy { it.displayName.lowercase(Locale.ROOT) }
+    )
 
 private fun agentPacket(
     config: WorkspaceRecord,
@@ -462,6 +551,7 @@ fun WorkspaceScreen(
         mutableStateOf<Pair<ChoiceSetRecord, ChoiceOptionRecord>?>(null)
     }
     var memberPrompt by remember { mutableStateOf<MemberOpenPrompt?>(null) }
+    var showMembers by remember { mutableStateOf(false) }
     var sectionsExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val pullState = rememberPullToRefreshState()
@@ -583,6 +673,96 @@ fun WorkspaceScreen(
                     )
                 }
             }
+            // Tumpukan profil (alpha.14): lingkaran kecil bertumpuk di
+            // samping gerigi; ketuk membuka dropdown semua profil.
+            snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
+                val ordered = orderedMembersForStack(members)
+                Box {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { showMembers = true }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ordered.forEach { member ->
+                            AvatarBadge(
+                                member.displayName.take(1).uppercase(),
+                                parseHexColor(member.colorHex, colors.navy),
+                                28
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showMembers,
+                        onDismissRequest = { showMembers = false },
+                        offset = DpOffset(x = 0.dp, y = 4.dp),
+                        modifier = Modifier
+                            .width(280.dp)
+                            .background(colors.card)
+                    ) {
+                        ordered.forEach { member ->
+                            val isOwnerRow = member.isOwner ||
+                                member.id == config.owner.memberId
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            showMembers = false
+                                            if (!isOwnerRow) openMember(member)
+                                        },
+                                        onLongClick = {
+                                            if (!isOwnerRow) {
+                                                draft = (draft.trimEnd() +
+                                                    " @${member.id} ").trimStart()
+                                                showMembers = false
+                                            }
+                                        }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AvatarBadge(
+                                    member.displayName.take(1).uppercase(),
+                                    parseHexColor(member.colorHex, colors.navy),
+                                    36
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        member.displayName,
+                                        color = colors.ink,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        if (isOwnerRow) "@${member.id} · Owner"
+                                        else "@${member.id}",
+                                        color = colors.muted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (WorkspaceApi.isRecentlyActive(
+                                        member.lastActiveAt, withinMinutes = 5L
+                                    )
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.green)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             IconButton(
                 onClick = onOpenWorkspaceSettings,
                 modifier = Modifier.size(36.dp)
@@ -594,50 +774,6 @@ fun WorkspaceScreen(
                     modifier = Modifier.size(20.dp)
                 )
             }
-        }
-        // Baris peserta: avatar lingkaran ramping + nama kecil, tanpa
-        // kotak/chip. Ketuk membuka muse.ai agent itu, tahan lama
-        // menyisipkan @mention, avatar Bos tidak membuka apa-apa.
-        snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(members, key = { it.id }) { member ->
-                    Column(
-                        Modifier
-                            .width(52.dp)
-                            .combinedClickable(
-                                onClick = { openMember(member) },
-                                onLongClick = {
-                                    draft = (draft.trimEnd() + " @${member.id} ").trimStart()
-                                }
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        AvatarBadge(
-                            member.displayName.take(1).uppercase(),
-                            parseHexColor(member.colorHex, colors.navy),
-                            44
-                        )
-                        Text(
-                            member.id,
-                            color = colors.muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .padding(horizontal = 16.dp)
-                    .background(colors.line)
-            )
         }
         if (snapshot == null && !loadFailed) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -2577,12 +2713,43 @@ fun WorkspaceSettingsScreen(
                                 val sql = buildSetupSql(context, store)
                                 if (sql == null) {
                                     setupNotice = null
-                                    setupError = "Rahasia penyiapan tidak dapat dibuat."
-                                } else {
-                                    clipboard.setText(AnnotatedString(sql))
+                                    setupError = "SQL penyiapan tidak dapat " +
+                                        "dibangun lengkap. Coba lagi."
+                                } else if (copyCompleteText(
+                                        context, "SQL penyiapan Muse Multi RH Tech", sql
+                                    )
+                                ) {
                                     setupError = null
-                                    setupNotice = "SQL tersalin. Tempel di SQL " +
-                                        "Editor lalu jalankan."
+                                    setupNotice = "SQL tersalin lengkap: " +
+                                        formatCountId(setupSqlLineCount(sql)) +
+                                        " baris. Tempel di SQL Editor lalu " +
+                                        "jalankan; baris terakhirnya pesan " +
+                                        "\"backend siap\"."
+                                } else {
+                                    setupNotice = null
+                                    setupError = "Clipboard memotong SQL. " +
+                                        "Pakai tombol Simpan berkas SQL di " +
+                                        "bawah, lalu salin dari berkas itu."
+                                }
+                            }
+                        }
+                        GhostButton(dark, "Simpan berkas SQL ke Unduhan") {
+                            val problem = saveDraft()
+                            if (problem != null) {
+                                setupNotice = null
+                                setupError = problem
+                            } else {
+                                val sql = buildSetupSql(context, store)
+                                val saved = sql?.let { saveSetupSqlFile(context, it) }
+                                if (sql == null || saved == null) {
+                                    setupNotice = null
+                                    setupError = "Berkas SQL tidak dapat disimpan."
+                                } else {
+                                    setupError = null
+                                    setupNotice = "Berkas $saved tersimpan di " +
+                                        "Unduhan (" +
+                                        formatCountId(setupSqlLineCount(sql)) +
+                                        " baris lengkap)."
                                 }
                             }
                         }

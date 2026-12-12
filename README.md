@@ -11,8 +11,24 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > "null / 0 B / Buka-Unduh". Parser kini mengubah JSON null/kunci
 > hilang/string kosong menjadi null di seluruh snapshot, persetujuan,
 > pilihan, tugas, dan langkah, dan kartu file hanya tampil untuk
-> tautan https nyata. Tampilan dan fungsi lain tetap seperti
-> v3.0.0-alpha.13. Tanpa SQL rerun — backend tidak berubah.
+> tautan https nyata.
+>
+> **Salin SQL lengkap:** "Salin SQL penyiapan" menyalin seluruh
+> 1.303 baris SQL dalam satu ClipData, memverifikasi clipboard
+> memegang teks utuh, dan menampilkan umpan balik "SQL tersalin
+> lengkap: 1.303 baris". Bila clipboard perangkat memotong, tombol
+> "Simpan berkas SQL ke Unduhan" menyimpan berkas .sql lengkap yang
+> sama ke folder Unduhan.
+>
+> **Tumpukan profil:** baris avatar besar di bawah header dihapus;
+> sebagai gantinya lingkaran profil kecil bertumpuk di samping
+> gerigi Pengaturan. Ketuk tumpukan membuka dropdown semua profil
+> (nama, @id, titik hijau bila aktif 5 menit terakhir); ketuk agent
+> membuka muse.ai-nya, tahan lama menyisipkan @mention, baris
+> Owner tidak membuka apa-apa.
+>
+> Tampilan dan fungsi lain tetap seperti v3.0.0-alpha.13. Tanpa SQL
+> rerun — backend tidak berubah.
 >
 > **v3.0.0-alpha.13 — Ruang Kerja minimalis + menu bawah "homebar"
 > kaca buram.** Atas perintah Bos 12 Des 2026 mengikuti mockup yang
