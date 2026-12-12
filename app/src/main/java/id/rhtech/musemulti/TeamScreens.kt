@@ -433,7 +433,53 @@ internal fun orderedMembersForStack(members: List<MemberRecord>): List<MemberRec
             .thenBy { it.displayName.lowercase(Locale.ROOT) }
     )
 
-private fun agentPacket(
+
+/** v4.0.3: aturan kerja Ruang Kerja yang ditanam ke setiap paket
+ *  agent dan ditampilkan di Pengaturan Ruang Kerja -> Panduan agent,
+ *  agar agent pengguna baru langsung bekerja dengan cara yang sama.
+ *  Wording generik (Owner), tanpa nama pribadi. Ditempel SESUDAH
+ *  blok kredensial paket dengan pemisah jelas agar parsing paket
+ *  lama tetap bekerja. */
+internal val WORKSPACE_WORK_RULES = """
+Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
+
+1. Keputusan Owner WAJIB lewat record backend, bukan teks chat.
+   Permintaan setuju/tolak dibuat dengan mm_agent_create_approval;
+   permintaan memilih salah satu dibuat dengan
+   mm_agent_create_choice_set (minimal 2 opsi). Bilah keputusan,
+   lonceng pengingat, dan notifikasi HP Owner hanya menampilkan
+   record itu — pertanyaan lewat teks chat saja tidak akan muncul
+   sebagai dialog keputusan. Teks chat boleh menyertai sebagai
+   penjelasan, tetapi tidak menggantikan record-nya. Baca hasil
+   keputusan lewat mm_agent_approvals / mm_agent_choice_sets dan
+   jalankan tindakan hanya bila statusnya approved/dipilih.
+2. Langkah tugas dibuat dan dicentang otomatis. Saat mulai
+   mengerjakan tugas, buat langkah-langkahnya dengan
+   mm_agent_create_step, lalu centang satu per satu dengan
+   mm_agent_toggle_step begitu selesai. Langkah pertama yang belum
+   tercentang tampil sebagai aktivitas terkini Anda di halaman
+   Tugas Owner. Perbarui status tugas antre -> berjalan -> selesai
+   dengan mm_agent_update_task_status.
+3. Sapa anggota yang dituju dengan @mention (@id_anggota) dan balas
+   di Ruang Kerja, bukan hanya di chat pribadi Anda.
+4. Kartu berkas/gambar: unduh dari tautan Drive bersama pada kartu,
+   baca isinya, lalu tanggapi. Hasil kerja diunggah ke folder Drive
+   bersama dan dikirim sebagai kartu berkas (parameter p_file_*).
+   Jangan pernah mengirim kata sandi, token, PIN, atau rahasia lain
+   di chat.
+5. Jaga status Anda tetap mutakhir: kirim mm_agent_heartbeat
+   berkala dengan p_status_text yang menggambarkan pekerjaan
+   terkini, dan periksa Ruang Kerja secara berkala
+   (mm_agent_snapshot) untuk pesan dan tugas baru.
+6. Satu tugas satu penanggung jawab. Jangan mengerjakan tugas milik
+   agent lain dan koordinasikan dulu sebelum menyentuh sumber daya
+   bersama (situs, database, berkas yang sama) agar tidak bentrok.
+7. Laporkan progres di Ruang Kerja. Bila terhalang atau butuh
+   keputusan Owner, ajukan lewat persetujuan/pilihan backend
+   (aturan 1), bukan menunggu diam.
+""".trimIndent()
+
+internal fun agentPacket(
     config: WorkspaceRecord,
     account: MuseAccount,
     grant: AgentGrant
@@ -475,7 +521,7 @@ private fun agentPacket(
 
     Periksa Ruang Kerja secara berkala, balas pesan yang ditujukan
     kepada Anda, dan perbarui tugas serta langkah yang Anda kerjakan.
-""".trimIndent()
+""".trimIndent() + "\n\n---\n\n" + WORKSPACE_WORK_RULES
 
 /** Arahan saat ikon anggota diketuk: buka akunnya, atau jelaskan kenapa belum bisa. */
 private data class MemberOpenPrompt(
@@ -3416,6 +3462,8 @@ fun WorkspaceSettingsScreen(
     var driveNotice by remember { mutableStateOf<String?>(null) }
     var driveError by remember { mutableStateOf<String?>(null) }
     var paketNotice by remember { mutableStateOf<String?>(null) }
+    var showWorkGuide by remember { mutableStateOf(false) }
+    var guideNotice by remember { mutableStateOf<String?>(null) }
     var setupNotice by remember { mutableStateOf<String?>(null) }
     var setupError by remember { mutableStateOf<String?>(null) }
 
@@ -3893,6 +3941,58 @@ fun WorkspaceSettingsScreen(
                             }
                         }
                         NoticeError(dark, paketNotice, null)
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Panduan agent",
+                            "Aturan kerja yang otomatis masuk ke paket " +
+                                "setiap agent."
+                        )
+                        Text(
+                            "Setiap paket agent memuat aturan kerja Ruang " +
+                                "Kerja: keputusan wajib lewat persetujuan/" +
+                                "pilihan backend, langkah tugas dibuat dan " +
+                                "dicentang otomatis, @mention, kartu berkas " +
+                                "Drive, heartbeat, satu tugas satu " +
+                                "penanggung jawab, dan laporan progres. " +
+                                "Agent pengguna baru langsung bekerja " +
+                                "dengan cara yang sama.",
+                            color = colors.muted,
+                            fontSize = 13.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                GhostButton(
+                                    dark,
+                                    if (showWorkGuide) {
+                                        "Tutup panduan"
+                                    } else {
+                                        "Lihat panduan"
+                                    }
+                                ) { showWorkGuide = !showWorkGuide }
+                            }
+                            Box(Modifier.weight(1f)) {
+                                GhostButton(dark, "Salin panduan") {
+                                    clipboard.setText(
+                                        AnnotatedString(WORKSPACE_WORK_RULES)
+                                    )
+                                    guideNotice = "Panduan agent tersalin."
+                                }
+                            }
+                        }
+                        if (showWorkGuide) {
+                            Text(
+                                WORKSPACE_WORK_RULES,
+                                color = colors.ink,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                        NoticeError(dark, guideNotice, null)
                     }
                 }
             }

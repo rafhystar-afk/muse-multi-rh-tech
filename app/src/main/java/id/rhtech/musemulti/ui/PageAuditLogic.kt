@@ -150,7 +150,9 @@ internal fun taskProgressLabel(doneSteps: Int, totalSteps: Int): String {
 /** Parse ISO-8601 backend (updated_at) ke epoch ms; null bila kosong/
  *  tidak terbaca — UI menyembunyikan waktu, tidak mengarang. */
 internal fun parseIsoToMs(iso: String): Long? {
-    val value = iso.trim()
+    // Backend mengirim mikrodetik (mis. .067568); potong pecahan
+    // detik menjadi 3 digit agar pola SSS membaca milidetik benar.
+    val value = iso.trim().replace(Regex("""(\.\d{3})\d+"""), "$1")
     if (value.isEmpty()) return null
     val patterns = listOf(
         "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",

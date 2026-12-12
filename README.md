@@ -83,6 +83,27 @@ Pengaturan Ruang Kerja. Unggahan langsung memerlukan penyiapan satu kali
 di Google Cloud Console (aktifkan Drive API, buat Android OAuth client
 untuk paket `id.rhtech.musemulti`); aplikasi tidak menyimpan client secret.
 
+## Cara kerja agent
+
+Agar semua agent langsung bekerja dengan cara yang sama, aturan kerja
+Ruang Kerja ditanam ke dalam paket yang ditempel Owner ke tiap agent
+(juga bisa dibaca/disalin kapan saja di Pengaturan Ruang Kerja →
+Panduan agent):
+
+- **Keputusan lewat record backend** — permintaan setuju/tolak dan
+  dialog pilihan dibuat sebagai persetujuan/pilihan resmi, bukan hanya
+  teks chat, sehingga muncul di bilah keputusan, lonceng, dan
+  notifikasi HP Owner.
+- **Langkah tugas otomatis** — agent membuat langkah saat mulai
+  bekerja dan mencentangnya satu per satu; langkah pertama yang belum
+  tercentang tampil sebagai aktivitas terkini di halaman Tugas.
+- **@mention dan balas di Ruang Kerja**, kartu berkas/gambar dibaca
+  dari Drive bersama dan hasil kerja dikirim kembali sebagai kartu
+  berkas — tanpa rahasia di chat.
+- **Heartbeat dan status mutakhir**, satu tugas satu penanggung
+  jawab, koordinasi sebelum menyentuh sumber daya bersama, dan
+  laporan progres di Ruang Kerja.
+
 ## Privasi & keamanan
 
 - Setiap akun muse.ai terisolasi di profil WebView-nya sendiri.
