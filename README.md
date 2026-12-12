@@ -4,7 +4,7 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.16 — izin mikrofon + notifikasi unduhan.**
+> **v3.0.0-alpha.16 — izin mikrofon + notifikasi unduhan + gambar inline.**
 > Bicara suara di akun muse.ai kini bisa memakai mikrofon:
 > aplikasi menyertakan izin RECORD_AUDIO dan hanya memberikannya
 > ke origin muse.ai saat halaman meminta audio (kamera tidak
@@ -19,6 +19,14 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > Android 13+ diminta saat aplikasi dibuka, dan unduhan tetap
 > berjalan bila izin itu ditolak. Unduhan https biasa tetap memakai
 > notifikasi sistem DownloadManager seperti sebelumnya.
+>
+> **Gambar langsung tampil di chat:** berkas foto/gambar
+> (jpeg/png/webp/gif) dari Bos maupun agent tampil sebagai
+> pratinjau inline di gelembung pesan Ruang Kerja — ketuk untuk
+> tampilan penuh dengan zoom cubit, tombol Buka/Unduh tetap ada.
+> Pratinjau dimuat lewat Drive API (alt=media) dengan token Google
+> yang sama dengan unggahan, di-downsample dan di-cache; bila
+> gagal, tampil kartu berkas biasa. Berkas non-gambar tetap kartu.
 >
 > Tampilan dan fungsi lain tetap seperti v3.0.0-alpha.15. Tanpa SQL
 > rerun — backend tidak berubah.

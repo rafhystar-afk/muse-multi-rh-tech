@@ -102,4 +102,44 @@ class VoiceDownloadLogicTest {
         // Nama kosong tidak menghasilkan notifikasi aneh.
         assertTrue(downloadNotificationContent("  ", success = true).text.contains("Berkas"))
     }
+
+    @Test
+    fun imageMimeDetection() {
+        assertTrue(isImageMime("image/jpeg"))
+        assertTrue(isImageMime("image/png"))
+        assertTrue(isImageMime("image/webp"))
+        assertTrue(isImageMime("image/gif"))
+        assertTrue(isImageMime("IMAGE/JPEG"))
+        assertFalse(isImageMime("application/pdf"))
+        assertFalse(isImageMime("image/svg+xml"))
+        assertFalse(isImageMime(null))
+        assertFalse(isImageMime(""))
+    }
+
+    @Test
+    fun driveFileIdExtraction() {
+        assertEquals(
+            "1AbC_dEf-234567890",
+            driveFileIdFromUrl("https://drive.google.com/file/d/1AbC_dEf-234567890/view?usp=drivesdk")
+        )
+        assertEquals(
+            "1AbC_dEf-234567890",
+            driveFileIdFromUrl("https://drive.google.com/open?id=1AbC_dEf-234567890")
+        )
+        assertEquals(
+            "1AbC_dEf-234567890",
+            driveFileIdFromUrl("https://drive.google.com/uc?id=1AbC_dEf-234567890&export=download")
+        )
+        assertEquals(null, driveFileIdFromUrl("https://example.com/foto.jpg"))
+        assertEquals(null, driveFileIdFromUrl(null))
+        assertEquals(null, driveFileIdFromUrl(""))
+    }
+
+    @Test
+    fun driveMediaUrlBuilding() {
+        assertEquals(
+            "https://www.googleapis.com/drive/v3/files/abc123?alt=media",
+            driveMediaUrl("abc123")
+        )
+    }
 }

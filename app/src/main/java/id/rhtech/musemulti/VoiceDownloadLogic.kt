@@ -76,3 +76,44 @@ fun downloadNotificationContent(fileName: String, success: Boolean): DownloadNot
         )
     }
 }
+
+/** alpha.16: pratinjau gambar inline di chat Ruang Kerja. */
+
+private val IMAGE_MIME_TYPES = setOf(
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"
+)
+
+/** True bila mime berkas adalah gambar yang bisa dipratinjau inline. */
+fun isImageMime(mime: String?): Boolean =
+    mime?.trim()?.lowercase()?.substringBefore(';')?.trim() in IMAGE_MIME_TYPES
+
+/**
+ * Ambil ID berkas Drive dari tautan webViewLink/open/uc/docs.
+ * Mengembalikan null bila pola tidak dikenali atau ID tidak valid.
+ */
+fun driveFileIdFromUrl(url: String?): String? {
+    val raw = url?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    val patterns = listOf(
+        Regex("""/file/d/([A-Za-z0-9_-]{10,})"""),
+        Regex("""/document/d/([A-Za-z0-9_-]{10,})"""),
+        Regex("""/spreadsheets/d/([A-Za-z0-9_-]{10,})"""),
+        Regex("""/presentation/d/([A-Za-z0-9_-]{10,})"""),
+        Regex("""[?&]id=([A-Za-z0-9_-]{10,})""")
+    )
+    for (pattern in patterns) {
+        val match = pattern.find(raw) ?: continue
+        val id = match.groupValues[1]
+        if (id.all { it.isLetterOrDigit() || it == '_' || it == '-' }) return id
+    }
+    return null
+}
+
+/**
+ * URL unduh isi berkas Drive API (alt=media). Wajib disertai header
+ * Authorization Bearer dari AuthorizationClient — tautan thumbnail
+ * publik tanpa otorisasi tidak diandalkan karena berkas di folder
+ * bersama tidak tentu bisa diakses tanpa login.
+ */
+fun driveMediaUrl(fileId: String): String =
+    "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"

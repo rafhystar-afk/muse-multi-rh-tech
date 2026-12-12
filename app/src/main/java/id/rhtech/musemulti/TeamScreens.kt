@@ -16,12 +16,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -95,9 +99,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -1056,7 +1065,7 @@ fun WorkspaceScreen(
                                             message.body, Color.White, colors.accentBlue
                                         )
                                         message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
-                                            FileCard(
+                                            MessageFileContent(
                                                 dark = dark,
                                                 message = message,
                                                 onOpen = { openUrl(context, fileUrl) }
@@ -1167,7 +1176,7 @@ fun WorkspaceScreen(
                                                 message.body, colors.ink, colors.navy
                                             )
                                             message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
-                                                FileCard(
+                                                MessageFileContent(
                                                     dark = dark,
                                                     message = message,
                                                     onOpen = {
@@ -1799,6 +1808,189 @@ private fun FileCard(
                 }
             }
             NavyButton(dark, "Buka / Unduh") { onOpen() }
+        }
+    }
+}
+
+/**
+ * alpha.16: isi berkas pada gelembung pesan. Gambar (image/*) tampil
+ * langsung sebagai pratinjau inline; berkas lain tetap kartu berkas.
+ * Bila pratinjau gagal dimuat, jatuh kembali ke kartu berkas biasa.
+ */
+@Composable
+private fun MessageFileContent(
+    dark: Boolean,
+    message: MessageRecord,
+    onOpen: () -> Unit
+) {
+    val fileId = driveFileIdFromUrl(message.fileUrl)
+    if (isImageMime(message.fileMime) && fileId != null) {
+        DriveImagePreview(dark = dark, message = message, fileId = fileId, onOpen = onOpen)
+    } else {
+        FileCard(dark = dark, message = message, onOpen = onOpen)
+    }
+}
+
+@Composable
+private fun DriveImagePreview(
+    dark: Boolean,
+    message: MessageRecord,
+    fileId: String,
+    onOpen: () -> Unit
+) {
+    val colors = palette(dark)
+    val context = LocalContext.current
+    var bitmap by remember(fileId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(fileId) { mutableStateOf(false) }
+    var showFull by remember(fileId) { mutableStateOf(false) }
+
+    LaunchedEffect(fileId) {
+        failed = false
+        bitmap = runCatching { DriveImageLoader.load(context, fileId) }
+            .onFailure { failed = true }
+            .getOrNull()
+    }
+
+    if (failed) {
+        FileCard(dark = dark, message = message, onOpen = onOpen)
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val loaded = bitmap
+        if (loaded == null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.lightBlue),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.navy,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text("Memuat gambar…", color = colors.muted, fontSize = 12.sp)
+                }
+            }
+        } else {
+            val ratio = (loaded.width.toFloat() / loaded.height.toFloat())
+                .coerceIn(0.5f, 2.2f)
+            Image(
+                bitmap = loaded.asImageBitmap(),
+                contentDescription = message.fileName ?: "Gambar Drive",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(ratio)
+                    .heightIn(max = 320.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showFull = true }
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                message.fileName?.takeIf { it.isNotBlank() } ?: "Gambar Drive",
+                color = colors.muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                WorkspaceApi.formatFileSize(message.fileSizeBytes ?: 0L),
+                color = colors.muted,
+                fontSize = 12.sp
+            )
+        }
+        NavyButton(dark, "Buka / Unduh") { onOpen() }
+    }
+
+    if (showFull && bitmap != null) {
+        DriveImageFullDialog(
+            bitmap = bitmap!!,
+            fileName = message.fileName,
+            onDismiss = { showFull = false },
+            onOpen = onOpen
+        )
+    }
+}
+
+/** Tampilan gambar penuh dengan zoom cubit; tombol Buka/Unduh tetap ada. */
+@Composable
+private fun DriveImageFullDialog(
+    bitmap: android.graphics.Bitmap,
+    fileName: String?,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit
+) {
+    var scale by remember { mutableStateOf(1f) }
+    var offsetX by remember { mutableStateOf(0f) }
+    var offsetY by remember { mutableStateOf(0f) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        scale = (scale * zoomChange).coerceIn(1f, 5f)
+        if (scale > 1f) {
+            offsetX += panChange.x
+            offsetY += panChange.y
+        } else {
+            offsetX = 0f
+            offsetY = 0f
+        }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    fileName?.takeIf { it.isNotBlank() } ?: "Gambar Drive",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Tutup gambar",
+                        tint = Color.White
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = fileName ?: "Gambar Drive",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offsetX,
+                            translationY = offsetY
+                        )
+                        .transformable(transformState)
+                )
+            }
+            NavyButton(true, "Buka / Unduh") { onOpen() }
         }
     }
 }
