@@ -397,7 +397,7 @@ class MainActivity : ComponentActivity() {
                         workspaceNotificationsEnabled = workspaceNotificationsEnabled,
                         onToggleWorkspaceNotifications = { enabled ->
                             workspaceNotificationsEnabled = enabled
-                            WorkspaceNotifier.setEnabled(this, enabled)
+                            WorkspaceNotifier.setEnabled(this@MainActivity, enabled)
                         },
                         openDecisionsSignal = openDecisionsSignal
                     )
