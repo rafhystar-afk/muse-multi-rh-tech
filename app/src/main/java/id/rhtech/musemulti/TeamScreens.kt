@@ -708,11 +708,11 @@ fun WorkspaceScreen(
                                         MentionText(
                                             message.body, Color.White, colors.accentBlue
                                         )
-                                        if (message.fileUrl.isNotBlank()) {
+                                        message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
                                             FileCard(
                                                 dark = dark,
                                                 message = message,
-                                                onOpen = { openUrl(context, message.fileUrl) }
+                                                onOpen = { openUrl(context, fileUrl) }
                                             )
                                         }
                                     }
@@ -815,12 +815,12 @@ fun WorkspaceScreen(
                                             MentionText(
                                                 message.body, colors.ink, colors.navy
                                             )
-                                            if (message.fileUrl.isNotBlank()) {
+                                            message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
                                                 FileCard(
                                                     dark = dark,
                                                     message = message,
                                                     onOpen = {
-                                                        openUrl(context, message.fileUrl)
+                                                        openUrl(context, fileUrl)
                                                     }
                                                 )
                                             }
@@ -1314,14 +1314,14 @@ private fun FileCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        message.fileName.ifBlank { "Berkas Drive" },
+                        message.fileName?.takeIf { it.isNotBlank() } ?: "Berkas Drive",
                         color = colors.ink,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         maxLines = 2
                     )
                     Text(
-                        WorkspaceApi.formatFileSize(message.fileSizeBytes),
+                        WorkspaceApi.formatFileSize(message.fileSizeBytes ?: 0L),
                         color = colors.muted,
                         fontSize = 12.sp
                     )

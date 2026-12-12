@@ -4,6 +4,16 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
+> **v3.0.0-alpha.14 — perbaikan kartu file palsu "null".** Sejak SQL
+> penyiapan lengkap dijalankan, snapshot membawa kunci file_* bernilai
+> JSON null untuk pesan teks; parser lama mengubahnya menjadi string
+> "null" sehingga setiap pesan teks menampilkan kartu file palsu
+> "null / 0 B / Buka-Unduh". Parser kini mengubah JSON null/kunci
+> hilang/string kosong menjadi null di seluruh snapshot, persetujuan,
+> pilihan, tugas, dan langkah, dan kartu file hanya tampil untuk
+> tautan https nyata. Tampilan dan fungsi lain tetap seperti
+> v3.0.0-alpha.13. Tanpa SQL rerun — backend tidak berubah.
+>
 > **v3.0.0-alpha.13 — Ruang Kerja minimalis + menu bawah "homebar"
 > kaca buram.** Atas perintah Bos 12 Des 2026 mengikuti mockup yang
 > disetujui + referensi homebar (warna dibalik dari referensi).
@@ -35,7 +45,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.13 (versionCode 30013)
+- **Versi saat ini:** v3.0.0-alpha.14 (versionCode 30014)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

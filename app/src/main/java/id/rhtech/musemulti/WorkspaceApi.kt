@@ -28,11 +28,17 @@ data class MessageRecord(
     val memberId: String,
     val body: String,
     val createdAt: String,
-    val fileName: String = "",
-    val fileSizeBytes: Long = 0L,
-    val fileUrl: String = "",
-    val fileMime: String = ""
-)
+    val fileName: String? = null,
+    val fileSizeBytes: Long? = null,
+    val fileUrl: String? = null,
+    val fileMime: String? = null
+) {
+    /** Kartu file HANYA untuk tautan https nyata. JSON null dari server
+     *  (pesan teks biasa) sudah menjadi null di parser; guard ini lapisan
+     *  kedua agar pesan teks tidak pernah menampilkan kartu file. */
+    val hasFileCard: Boolean
+        get() = !fileUrl.isNullOrBlank() && fileUrl.startsWith("https://")
+}
 
 data class SnapshotRecord(
     val members: List<MemberRecord>,
@@ -88,7 +94,7 @@ data class ChoiceSetRecord(
     val title: String,
     val description: String,
     val status: String,
-    val decidedOptionId: Long,
+    val decidedOptionId: Long?,
     val decidedByMemberId: String,
     val createdAt: String,
     val decidedAt: String,
@@ -107,6 +113,33 @@ data class BootstrapOutcome(
 )
 
 class WorkspaceException(message: String) : Exception(message)
+
+/**
+ * org.json quirk (bug alpha.13): optString() pada nilai JSON null
+ * mengembalikan string literal "null", bukan fallback/kosong. Sejak SQL
+ * penyiapan lengkap dijalankan, snapshot membawa kunci file_* bernilai
+ * JSON null untuk pesan teks, sehingga UI mengira ada berkas bernama
+ * "null". Semua parsing respons server WAJIB lewat helper ini: JSON
+ * null / kunci hilang / string kosong -> null (atau fallback).
+ */
+internal fun JSONObject.nullableString(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() }
+}
+
+internal fun JSONObject.stringOrEmpty(key: String): String =
+    nullableString(key) ?: ""
+
+internal fun JSONObject.stringOrDefault(key: String, fallback: String): String =
+    nullableString(key) ?: fallback
+
+internal fun JSONObject.nullableLong(key: String): Long? {
+    if (!has(key) || isNull(key)) return null
+    return optLong(key)
+}
+
+internal fun JSONObject.longOrDefault(key: String, fallback: Long = 0L): Long =
+    nullableLong(key) ?: fallback
 
 object WorkspaceApi {
     suspend fun bootstrap(
@@ -131,7 +164,7 @@ object WorkspaceApi {
                 val item = agents.getJSONObject(index)
                 AgentGrant(
                     memberId = item.getString("member_id"),
-                    displayName = item.optString("display_name", item.getString("member_id")),
+                    displayName = item.stringOrDefault("display_name", item.getString("member_id")),
                     token = item.getString("token")
                 )
             }
@@ -157,8 +190,8 @@ object WorkspaceApi {
                 .put("p_color_hex", colorHex)
         )
         return AgentGrant(
-            memberId = result.optString("member_id", memberId),
-            displayName = result.optString("display_name", displayName),
+            memberId = result.stringOrDefault("member_id", memberId),
+            displayName = result.stringOrDefault("display_name", displayName),
             token = result.getString("token")
         )
     }
@@ -176,6 +209,10 @@ object WorkspaceApi {
                 .put("p_after_id", afterId)
                 .put("p_limit", 200)
         )
+        return parseSnapshot(result)
+    }
+
+    internal fun parseSnapshot(result: JSONObject): SnapshotRecord {
         val members = result.optJSONArray("members") ?: JSONArray()
         val messages = result.optJSONArray("messages") ?: JSONArray()
         val retracted = result.optJSONArray("retracted_ids") ?: JSONArray()
@@ -183,32 +220,37 @@ object WorkspaceApi {
             members = List(members.length()) { index ->
                 val item = members.getJSONObject(index)
                 MemberRecord(
-                    id = item.optString("member_id"),
-                    displayName = item.optString("display_name", item.optString("member_id")),
-                    role = item.optString("role", "Agent"),
-                    colorHex = item.optString("color_hex", "#64748B"),
+                    id = item.stringOrEmpty("member_id"),
+                    displayName = item.stringOrDefault(
+                        "display_name", item.stringOrEmpty("member_id")
+                    ),
+                    role = item.stringOrDefault("role", "Agent"),
+                    colorHex = item.stringOrDefault("color_hex", "#64748B"),
                     isOwner = item.optBoolean("is_owner", false),
-                    lastActiveAt = item.optString("last_active_at")
+                    lastActiveAt = item.stringOrEmpty("last_active_at")
                 )
             },
             messages = List(messages.length()) { index ->
-                val item = messages.getJSONObject(index)
-                MessageRecord(
-                    id = item.optLong("id"),
-                    memberId = item.optString("member_id"),
-                    body = item.optString("body"),
-                    createdAt = item.optString("created_at"),
-                    fileName = item.optString("file_name"),
-                    fileSizeBytes = item.optLong("file_size_bytes"),
-                    fileUrl = item.optString("file_url"),
-                    fileMime = item.optString("file_mime")
-                )
+                parseMessage(messages.getJSONObject(index))
             },
             retractedIds = buildSet {
-                for (i in 0 until retracted.length()) add(retracted.optLong(i))
+                for (i in 0 until retracted.length()) {
+                    if (!retracted.isNull(i)) add(retracted.optLong(i))
+                }
             }
         )
     }
+
+    internal fun parseMessage(item: JSONObject): MessageRecord = MessageRecord(
+        id = item.longOrDefault("id"),
+        memberId = item.stringOrEmpty("member_id"),
+        body = item.stringOrEmpty("body"),
+        createdAt = item.stringOrEmpty("created_at"),
+        fileName = item.nullableString("file_name"),
+        fileSizeBytes = item.nullableLong("file_size_bytes"),
+        fileUrl = item.nullableString("file_url"),
+        fileMime = item.nullableString("file_mime")
+    )
 
     suspend fun send(config: WorkspaceRecord, deviceToken: String, text: String) {
         rpcObject(
@@ -293,15 +335,19 @@ object WorkspaceApi {
             "mm_tasks",
             JSONObject().put("p_device_token", deviceToken)
         )
-        return List(array.length()) { index ->
+        return parseTasks(array)
+    }
+
+    internal fun parseTasks(array: JSONArray): List<TaskRecord> =
+        List(array.length()) { index ->
             val item = array.getJSONObject(index)
             TaskRecord(
-                id = item.optLong("id"),
-                title = item.optString("title"),
-                detail = item.optString("detail"),
-                ownerMemberId = item.optString("owner_member_id"),
-                status = item.optString("status", "antre"),
-                createdByMemberId = item.optString("created_by_member_id")
+                id = item.longOrDefault("id"),
+                title = item.stringOrEmpty("title"),
+                detail = item.stringOrEmpty("detail"),
+                ownerMemberId = item.stringOrEmpty("owner_member_id"),
+                status = item.stringOrDefault("status", "antre"),
+                createdByMemberId = item.stringOrEmpty("created_by_member_id")
             )
         }
     }
@@ -358,15 +404,20 @@ object WorkspaceApi {
             "mm_steps",
             JSONObject().put("p_device_token", deviceToken).put("p_task_id", taskId)
         )
-        return List(array.length()) { index ->
+        return parseSteps(array, taskId)
+    }
+
+    internal fun parseSteps(array: JSONArray, taskId: Long): List<StepRecord> =
+        List(array.length()) { index ->
             val item = array.getJSONObject(index)
             StepRecord(
-                stepId = item.optLong("id"),
-                label = item.optString("title"),
+                stepId = item.longOrDefault("id"),
+                label = item.stringOrEmpty("title"),
                 isDone = item.optBoolean("done", false),
-                sortOrder = item.optInt("position", index),
-                completedBy = item.optString("done_by_member_id"),
-                parentTaskId = item.optLong("task_id", taskId)
+                sortOrder = if (item.isNull("position")) index
+                    else item.optInt("position", index),
+                completedBy = item.stringOrEmpty("done_by_member_id"),
+                parentTaskId = item.longOrDefault("task_id", taskId)
             )
         }.sortedBy { it.sortOrder }
     }
@@ -441,21 +492,21 @@ object WorkspaceApi {
         )
     }
 
-    private fun parseApprovals(array: JSONArray): List<ApprovalRecord> =
+    internal fun parseApprovals(array: JSONArray): List<ApprovalRecord> =
         List(array.length()) { index ->
             val item = array.getJSONObject(index)
             ApprovalRecord(
-                id = item.optLong("id"),
-                requesterMemberId = item.optString("requester_member_id"),
-                action = item.optString("action"),
-                detail = item.optString("detail"),
-                reason = item.optString("reason"),
-                impact = item.optString("impact"),
-                status = item.optString("status", "pending"),
-                note = item.optString("note"),
-                decidedByMemberId = item.optString("decided_by_member_id"),
-                createdAt = item.optString("created_at"),
-                decidedAt = item.optString("decided_at")
+                id = item.longOrDefault("id"),
+                requesterMemberId = item.stringOrEmpty("requester_member_id"),
+                action = item.stringOrEmpty("action"),
+                detail = item.stringOrEmpty("detail"),
+                reason = item.stringOrEmpty("reason"),
+                impact = item.stringOrEmpty("impact"),
+                status = item.stringOrDefault("status", "pending"),
+                note = item.stringOrEmpty("note"),
+                decidedByMemberId = item.stringOrEmpty("decided_by_member_id"),
+                createdAt = item.stringOrEmpty("created_at"),
+                decidedAt = item.stringOrEmpty("decided_at")
             )
         }
 
@@ -468,34 +519,38 @@ object WorkspaceApi {
             "mm_choice_sets",
             JSONObject().put("p_device_token", deviceToken)
         )
-        return List(array.length()) { index ->
+        return parseChoiceSets(array)
+    }
+
+    internal fun parseChoiceSets(array: JSONArray): List<ChoiceSetRecord> =
+        List(array.length()) { index ->
             val item = array.getJSONObject(index)
             val options = item.optJSONArray("options") ?: JSONArray()
             ChoiceSetRecord(
-                id = item.optLong("id"),
-                requesterMemberId = item.optString("requester_member_id"),
-                title = item.optString("title"),
-                description = item.optString("description"),
-                status = item.optString("status", "pending"),
-                decidedOptionId = item.optLong("decided_option_id"),
-                decidedByMemberId = item.optString("decided_by_member_id"),
-                createdAt = item.optString("created_at"),
-                decidedAt = item.optString("decided_at"),
+                id = item.longOrDefault("id"),
+                requesterMemberId = item.stringOrEmpty("requester_member_id"),
+                title = item.stringOrEmpty("title"),
+                description = item.stringOrEmpty("description"),
+                status = item.stringOrDefault("status", "pending"),
+                decidedOptionId = item.nullableLong("decided_option_id"),
+                decidedByMemberId = item.stringOrEmpty("decided_by_member_id"),
+                createdAt = item.stringOrEmpty("created_at"),
+                decidedAt = item.stringOrEmpty("decided_at"),
                 options = List(options.length()) { optionIndex ->
                     val option = options.getJSONObject(optionIndex)
                     ChoiceOptionRecord(
-                        id = option.optLong("id"),
-                        setId = option.optLong("set_id", item.optLong("id")),
-                        label = option.optString("label"),
-                        detail = option.optString("detail"),
-                        pros = option.optString("pros"),
-                        cons = option.optString("cons"),
-                        position = option.optInt("position", optionIndex)
+                        id = option.longOrDefault("id"),
+                        setId = option.longOrDefault("set_id", item.longOrDefault("id")),
+                        label = option.stringOrEmpty("label"),
+                        detail = option.stringOrEmpty("detail"),
+                        pros = option.stringOrEmpty("pros"),
+                        cons = option.stringOrEmpty("cons"),
+                        position = if (option.isNull("position")) optionIndex
+                            else option.optInt("position", optionIndex)
                     )
                 }.sortedBy { it.position }
             )
         }
-    }
 
     suspend fun decideChoice(
         config: WorkspaceRecord,
@@ -653,7 +708,7 @@ object WorkspaceApi {
             if (code !in 200..299) {
                 val detail = runCatching {
                     val json = JSONObject(text)
-                    json.optString("message").ifBlank { json.optString("hint") }
+                    json.stringOrEmpty("message").ifBlank { json.stringOrEmpty("hint") }
                 }.getOrDefault("")
                 throw WorkspaceException(
                     detail.ifBlank { "Supabase menolak permintaan (HTTP $code)" }

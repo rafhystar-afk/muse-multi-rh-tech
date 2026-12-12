@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.13")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.14")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
