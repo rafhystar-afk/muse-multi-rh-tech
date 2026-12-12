@@ -1,0 +1,86 @@
+package id.rhtech.musemulti
+
+/**
+ * v4.0.4: batas pesan Ruang Kerja 100.000 karakter (sekelas chat
+ * muse.ai pada umumnya), penghitung karakter mendekati batas,
+ * dan pelipatan pesan panjang. Logika murni, diuji unit test.
+ */
+internal const val MAX_MESSAGE_CHARS = 100_000
+internal const val MESSAGE_COUNTER_THRESHOLD = 90_000
+internal const val LONG_MESSAGE_COLLAPSE_CHARS = 1_500
+internal const val COLLAPSED_PREVIEW_CHARS = 1_200
+
+/** Sisa karakter sebelum batas; negatif bila sudah melewati batas. */
+internal fun messageCharsRemaining(length: Int): Int =
+    MAX_MESSAGE_CHARS - length
+
+/** Penghitung hanya tampil saat mendekati/melewati batas. */
+internal fun showMessageCounter(length: Int): Boolean =
+    length > MESSAGE_COUNTER_THRESHOLD
+
+/** Teks penghitung, mis. "Sisa 9.500 karakter" / "Melebihi batas …". */
+internal fun messageCounterText(length: Int): String {
+    val remaining = messageCharsRemaining(length)
+    return if (remaining >= 0) {
+        "Sisa ${formatCountId(remaining)} karakter"
+    } else {
+        "Melebihi batas ${formatCountId(MAX_MESSAGE_CHARS)} karakter " +
+            "sebanyak ${formatCountId(-remaining)} karakter"
+    }
+}
+
+/** Pesan boleh dikirim bila tidak kosong dan tidak melewati batas. */
+internal fun canSendMessage(text: String): Boolean {
+    val trimmed = text.trim()
+    return trimmed.isNotEmpty() && trimmed.length <= MAX_MESSAGE_CHARS
+}
+
+/** Pesan galat jelas saat kirim diblokir karena melewati batas. */
+internal fun messageTooLongText(length: Int): String =
+    "Pesan terlalu panjang: ${formatCountId(length)} karakter. " +
+        "Batas sekali kirim ${formatCountId(MAX_MESSAGE_CHARS)} karakter. " +
+        "Draf Anda tetap tersimpan di kotak tulis."
+
+/** Benar bila pesan cukup panjang untuk dilipat di gelembung chat. */
+internal fun isLongMessage(body: String): Boolean =
+    body.length > LONG_MESSAGE_COLLAPSE_CHARS
+
+/**
+ * Pratinjau pesan terlipat: potong di batas kata terdekat sebelum
+ * [COLLAPSED_PREVIEW_CHARS] lalu tambah elipsis. Pesan pendek
+ * dikembalikan utuh.
+ */
+internal fun collapsedMessagePreview(body: String): String {
+    if (!isLongMessage(body)) return body
+    val cut = body.take(COLLAPSED_PREVIEW_CHARS)
+    val lastSpace = cut.lastIndexOf(' ')
+    val head = if (lastSpace > COLLAPSED_PREVIEW_CHARS / 2) {
+        cut.take(lastSpace)
+    } else {
+        cut
+    }
+    return head.trimEnd() + "…"
+}
+
+/**
+ * Galat kirim yang ramah: bila server menolak karena panjang pesan
+ * (backend lama masih berbatas 2.000), arahkan Owner menjalankan
+ * ulang SQL penyiapan/migrasi. Draf tidak disentuh pemanggil.
+ */
+internal fun friendlySendError(serverMessage: String, sentLength: Int): String {
+    val lower = serverMessage.lowercase()
+    val lengthRejected = sentLength > 2_000 && (
+        lower.contains("2000") || lower.contains("2.000") ||
+            lower.contains("karakter") || lower.contains("messages_body_check") ||
+            lower.contains("check constraint")
+        )
+    return if (lengthRejected) {
+        "Server Ruang Kerja masih memakai batas lama 2.000 karakter, " +
+            "jadi pesan panjang ini ditolak. Jalankan ulang SQL " +
+            "penyiapan terbaru (atau SQL migrasi singkat v4.0.4) di " +
+            "Supabase SQL Editor, lalu kirim lagi. Draf Anda tetap " +
+            "tersimpan di kotak tulis."
+    } else {
+        serverMessage
+    }
+}

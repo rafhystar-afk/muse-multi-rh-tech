@@ -29,7 +29,7 @@ create unique index if not exists members_one_owner
 create table if not exists public.messages (
     id bigint generated always as identity primary key,
     member_id text not null references public.members(member_id) on delete cascade,
-    body text not null check (char_length(body) between 1 and 2000),
+    body text not null check (char_length(body) between 1 and 100000),
     created_at timestamptz not null default now()
 );
 
@@ -39,6 +39,24 @@ alter table public.messages add column if not exists file_name text;
 alter table public.messages add column if not exists file_size_bytes bigint;
 alter table public.messages add column if not exists file_url text;
 alter table public.messages add column if not exists file_mime text;
+
+-- v4.0.4: batas pesan 100.000 karakter. Migrasi idempoten untuk
+-- database lama (aman dijalankan ulang; instalasi baru sudah memakai
+-- batas baru dari create table di atas).
+alter table public.messages drop constraint if exists messages_body_check;
+alter table public.messages add constraint messages_body_check
+    check (char_length(body) between 1 and 100000);
+do $$
+declare f record;
+begin
+    for f in select oid from pg_proc
+        where pronamespace = 'public'::regnamespace
+          and proname in ('mm_send_message', 'mm_agent_send_message') loop
+        execute replace(replace(pg_get_functiondef(f.oid),
+            'between 1 and 2000', 'between 1 and 100000'),
+            '1-2000', '1-100000');
+    end loop;
+end $$;
 
 create table if not exists public.message_retracts (
     message_id bigint primary key references public.messages(id) on delete cascade,
@@ -460,8 +478,8 @@ declare
     v_member_id text := public.mm_require_device(p_device_token);
     v_id bigint;
 begin
-    if char_length(trim(coalesce(p_text, ''))) not between 1 and 2000 then
-        raise exception 'Pesan harus 1-2000 karakter' using errcode = '22023';
+    if char_length(trim(coalesce(p_text, ''))) not between 1 and 100000 then
+        raise exception 'Pesan harus 1-100000 karakter' using errcode = '22023';
     end if;
     if p_file_url is not null then
         if char_length(trim(coalesce(p_file_name, ''))) not between 1 and 240 then
@@ -522,8 +540,8 @@ declare
     v_id bigint;
 begin
     perform public.mm_require_member(p_member_id, p_member_token);
-    if char_length(trim(coalesce(p_text, ''))) not between 1 and 2000 then
-        raise exception 'Pesan harus 1-2000 karakter' using errcode = '22023';
+    if char_length(trim(coalesce(p_text, ''))) not between 1 and 100000 then
+        raise exception 'Pesan harus 1-100000 karakter' using errcode = '22023';
     end if;
     if p_file_url is not null then
         if char_length(trim(coalesce(p_file_name, ''))) not between 1 and 240 then

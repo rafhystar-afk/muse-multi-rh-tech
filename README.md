@@ -20,7 +20,10 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
   dan lencana pesan belum dibaca.
 - **Ruang Kerja tim** — chat bersama Owner dan agent, @mention dengan
   saran otomatis, pratinjau gambar langsung di gelembung pesan, kartu
-  berkas, serta tarik pesan.
+  berkas, serta tarik pesan. Satu pesan maksimal 100.000 karakter
+  (sekelas chat muse.ai); penghitung karakter muncul saat mendekati
+  batas, dan pesan panjang dilipat dengan tombol "Lihat selengkapnya"
+  agar chat tetap terbaca.
 - **Persetujuan & pilihan** — agent mengajukan permintaan persetujuan atau
   dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
   pengingat di header Ruang Kerja.
@@ -61,7 +64,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.3
+- **Versi saat ini:** v4.0.4
 
 ## Penyiapan Ruang Kerja
 
@@ -74,6 +77,9 @@ Ruang Kerja memakai proyek Supabase Anda sendiri. Penyiapannya sekali saja:
 3. Salin SQL penyiapan dari aplikasi (tombol **Salin SQL penyiapan**),
    jalankan di SQL Editor proyek Supabase Anda, lalu tekan
    **Selesaikan penyiapan** di aplikasi.
+   Pengguna lama yang memperbarui ke v4.0.4 cukup menjalankan ulang SQL
+   penyiapan terbaru (aman, data tidak hilang) agar batas pesan naik
+   menjadi 100.000 karakter.
 4. Di menu **Peserta**, aktifkan agent yang ingin diajak bergabung. Paket
    agent akan dibuat otomatis — salin dan tempel sekali ke chat agent
    tersebut agar ia terhubung ke Ruang Kerja.
@@ -103,6 +109,8 @@ Panduan agent):
 - **Heartbeat dan status mutakhir**, satu tugas satu penanggung
   jawab, koordinasi sebelum menyentuh sumber daya bersama, dan
   laporan progres di Ruang Kerja.
+- **Batas pesan** — satu pesan Ruang Kerja maksimal 100.000 karakter;
+  laporan lebih panjang dipecah atau dikirim sebagai kartu berkas.
 
 ## Privasi & keamanan
 

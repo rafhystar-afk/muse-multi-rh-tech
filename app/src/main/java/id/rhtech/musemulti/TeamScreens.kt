@@ -477,6 +477,9 @@ Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
 7. Laporkan progres di Ruang Kerja. Bila terhalang atau butuh
    keputusan Owner, ajukan lewat persetujuan/pilihan backend
    (aturan 1), bukan menunggu diam.
+8. Satu pesan Ruang Kerja maksimal 100.000 karakter. Laporan yang
+   lebih panjang dari itu dipecah menjadi beberapa pesan atau
+   dikirim sebagai kartu berkas Drive.
 """.trimIndent()
 
 internal fun agentPacket(
@@ -663,9 +666,15 @@ internal fun applyMention(
 
 @Composable
 private fun MentionText(body: String, color: Color, mentionColor: Color) {
-    val annotated = remember(body, mentionColor) {
+    // v4.0.4: pesan panjang (>1.500 karakter) dilipat dengan tombol
+    // Lihat selengkapnya/Tutup agar chat tetap terbaca; sorotan
+    // @mention tetap bekerja pada pratinjau maupun teks penuh.
+    var expanded by remember(body) { mutableStateOf(false) }
+    val long = isLongMessage(body)
+    val shown = if (long && !expanded) collapsedMessagePreview(body) else body
+    val annotated = remember(shown, mentionColor) {
         buildAnnotatedString {
-            mentionSegments(body).forEach { segment ->
+            mentionSegments(shown).forEach { segment ->
                 if (segment.isMention) {
                     withStyle(
                         SpanStyle(color = mentionColor, fontWeight = FontWeight.Bold)
@@ -676,7 +685,18 @@ private fun MentionText(body: String, color: Color, mentionColor: Color) {
             }
         }
     }
-    Text(annotated, color = color, fontSize = 15.sp, lineHeight = 21.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(annotated, color = color, fontSize = 15.sp, lineHeight = 21.sp)
+        if (long) {
+            Text(
+                if (expanded) "Tutup" else "Lihat selengkapnya",
+                color = mentionColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { expanded = !expanded }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -1467,8 +1487,8 @@ fun WorkspaceScreen(
                                         draftValue.text, mentionQuery, member.id
                                     )
                                     draftValue = TextFieldValue(
-                                        newText.take(2000),
-                                        TextRange(cursor.coerceAtMost(2000))
+                                        newText,
+                                        TextRange(cursor)
                                     )
                                     composerFocus.requestFocus()
                                 }
@@ -1571,6 +1591,23 @@ fun WorkspaceScreen(
                 }
             }
         }
+        // v4.0.4: penghitung karakter, hanya saat mendekati batas
+        // 100.000 karakter (merah bila melewati batas).
+        if (showMessageCounter(draftValue.text.length)) {
+            Text(
+                messageCounterText(draftValue.text.length),
+                color = if (draftValue.text.trim().length > MAX_MESSAGE_CHARS) {
+                    colors.red
+                } else {
+                    colors.muted
+                },
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 2.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End
+            )
+        }
         // Composer menyatu (alpha.13): satu bilah membulat, lampiran di
         // kiri dalam, tombol kirim lingkaran navy di kanan dalam.
         Surface(
@@ -1608,17 +1645,10 @@ fun WorkspaceScreen(
                 BasicTextField(
                     value = draftValue,
                     onValueChange = { value ->
-                        draftValue = if (value.text.length > 2000) {
-                            value.copy(
-                                text = value.text.take(2000),
-                                selection = TextRange(
-                                    value.selection.start.coerceAtMost(2000),
-                                    value.selection.end.coerceAtMost(2000)
-                                )
-                            )
-                        } else {
-                            value
-                        }
+                        // v4.0.4: tanpa pemotongan diam-diam; batas
+                        // 100.000 karakter ditegakkan saat kirim +
+                        // penghitung saat mendekati batas.
+                        draftValue = value
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -1646,6 +1676,10 @@ fun WorkspaceScreen(
                         .clickable {
                             val text = draftValue.text.trim()
                             if (text.isEmpty() || busy || uploading) return@clickable
+                            if (!canSendMessage(text)) {
+                                actionError = messageTooLongText(text.length)
+                                return@clickable
+                            }
                             busy = true
                             actionError = null
                             scope.launch {
@@ -1654,7 +1688,10 @@ fun WorkspaceScreen(
                                     draftValue = TextFieldValue("")
                                     refresh()
                                 } catch (failure: Exception) {
-                                    actionError = WorkspaceApi.friendly(failure)
+                                    actionError = friendlySendError(
+                                        WorkspaceApi.friendly(failure),
+                                        text.length
+                                    )
                                 } finally {
                                     busy = false
                                 }

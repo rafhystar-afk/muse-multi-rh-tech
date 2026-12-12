@@ -76,10 +76,10 @@ object DriveUpload {
      * Isi pesan kartu berkas (murni, diuji unit test): draf composer
      * menjadi keterangan bila ada; bila kosong, keterangan singkat
      * saja — nama berkas sudah tampil di kartu, tidak diduplikasi.
-     * Hasil selalu 1..2000 karakter sesuai batas server.
+     * Hasil selalu 1..100.000 karakter sesuai batas server.
      */
     internal fun fileMessageBody(draft: String): String =
-        draft.trim().ifBlank { "Berkas terlampir" }.take(2000)
+        draft.trim().ifBlank { "Berkas terlampir" }.take(MAX_MESSAGE_CHARS)
 
     /** Pesan penolakan berkas terlalu besar, atau null bila boleh. */
     internal fun tooLargeMessage(sizeBytes: Long?): String? =
