@@ -1,5 +1,7 @@
 package id.rhtech.musemulti
 
+import android.app.Activity
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -10,6 +12,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +71,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -86,6 +92,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -95,12 +103,17 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.sp
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.MuseAccount
 import kotlinx.coroutines.delay
@@ -293,26 +306,6 @@ private fun projectRef(url: String): String? =
         ?.groupValues
         ?.get(1)
 
-/** Parse ukuran seperti "2,4 MB", "512 KB", atau angka byte polos.
- *  Mengembalikan null bila kosong, -1 bila tidak dikenali. */
-private fun parseFileSizeBytes(value: String): Long? {
-    val trimmed = value.trim()
-    if (trimmed.isEmpty()) return null
-    val match = Regex(
-        "^([0-9]+(?:[,.][0-9]+)?)\\s*(b|kb|mb|gb|byte|bytes)?$",
-        RegexOption.IGNORE_CASE
-    ).matchEntire(trimmed) ?: return -1L
-    val number = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return -1L
-    val multiplier = when (match.groupValues[2].lowercase(Locale.ROOT)) {
-        "", "b", "byte", "bytes" -> 1L
-        "kb" -> 1024L
-        "mb" -> 1024L * 1024L
-        "gb" -> 1024L * 1024L * 1024L
-        else -> return -1L
-    }
-    return (number * multiplier).toLong()
-}
-
 private fun openUrl(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -503,6 +496,69 @@ internal fun mentionSegments(body: String): List<MentionSegment> {
     return segments.ifEmpty { listOf(MentionSegment(body, false)) }
 }
 
+/** Panggilan @mention yang sedang diketik di composer (alpha.15):
+ *  [start] = posisi '@', [query] = teks sesudahnya sampai kursor. */
+internal data class MentionQuery(val start: Int, val query: String)
+
+/**
+ * Deteksi @mention aktif tepat sebelum kursor (murni, diuji unit
+ * test): rangkaian karakter ID anggota yang diawali '@' di awal teks
+ * atau sesudah spasi. Null bila kursor tidak sedang mengetik mention
+ * (mis. alamat email "bos@contoh" tidak memicu daftar saran).
+ */
+internal fun activeMentionQuery(text: String, cursor: Int): MentionQuery? {
+    val end = cursor.coerceIn(0, text.length)
+    var index = end
+    while (index > 0) {
+        val char = text[index - 1]
+        if (char.isLetterOrDigit() || char == '_' || char == '-' || char == '.') {
+            index--
+        } else {
+            break
+        }
+    }
+    if (index == 0 || text[index - 1] != '@') return null
+    val at = index - 1
+    if (at > 0 && !text[at - 1].isWhitespace()) return null
+    return MentionQuery(start = at, query = text.substring(index, end))
+}
+
+/**
+ * Saran anggota untuk [query] (murni, diuji unit test): cocok pada
+ * ID atau nama tampilan, tanpa membedakan huruf besar/kecil; Owner
+ * sendiri tidak disarankan (Bos memanggil agent, bukan dirinya).
+ */
+internal fun filterMentionMembers(
+    members: List<MemberRecord>,
+    query: String,
+    ownerMemberId: String
+): List<MemberRecord> {
+    val wanted = query.trim().lowercase(Locale.ROOT)
+    return members.filter { member ->
+        !member.isOwner && member.id != ownerMemberId &&
+            (wanted.isEmpty() ||
+                member.id.lowercase(Locale.ROOT).contains(wanted) ||
+                member.displayName.lowercase(Locale.ROOT).contains(wanted))
+    }
+}
+
+/**
+ * Sisipkan "@memberId " menggantikan mention parsial (murni, diuji
+ * unit test). Mengembalikan teks baru + posisi kursor sesudahnya.
+ */
+internal fun applyMention(
+    text: String,
+    mention: MentionQuery,
+    memberId: String
+): Pair<String, Int> {
+    val insert = "@$memberId "
+    val replaceEnd = (mention.start + 1 + mention.query.length)
+        .coerceAtMost(text.length)
+    val newText = text.substring(0, mention.start) + insert +
+        text.substring(replaceEnd)
+    return newText to (mention.start + insert.length)
+}
+
 @Composable
 private fun MentionText(body: String, color: Color, mentionColor: Color) {
     val annotated = remember(body, mentionColor) {
@@ -545,15 +601,25 @@ fun WorkspaceScreen(
     val driveFolderId = remember(config.driveFolderUrl) {
         TeamStore.driveFolderId(config.driveFolderUrl)
     }
-    val driveEnabled = driveFolderId != null
-    var showFileDialog by remember { mutableStateOf(false) }
+    // Unggah Drive langsung (alpha.15): tanpa formulir manual.
+    var uploading by remember { mutableStateOf(false) }
+    var uploadingName by remember { mutableStateOf("") }
+    var uploadProgress by remember { mutableStateOf<Float?>(null) }
+    var pendingUploadUri by remember { mutableStateOf<Uri?>(null) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
+    var showFolderMissing by remember { mutableStateOf(false) }
+    var authExplainIntent by remember { mutableStateOf<PendingIntent?>(null) }
+    val composerFocus = remember { FocusRequester() }
     var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
     var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
     var choiceSets by remember { mutableStateOf<List<ChoiceSetRecord>>(emptyList()) }
     // Draft + posisi scroll bertahan saat membuka profil agent lalu
     // kembali (alpha.14): layar ini keluar dari komposisi selama
     // WebView akun tampil, jadi state disimpan saveable.
-    var draft by rememberSaveable { mutableStateOf("") }
+    var draftValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
+    val draft: String get() = draftValue.text
     var busy by remember { mutableStateOf(false) }
     var busyDecision by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -642,6 +708,120 @@ fun WorkspaceScreen(
             return
         }
         onOpenAccount(account)
+    }
+
+    /** Unggah berkas terpilih ke Drive lalu kirim kartu berkasnya. */
+    fun doUpload(uri: Uri, accessToken: String) {
+        val folderId = driveFolderId ?: return
+        val picked = DriveUpload.describePickedFile(context, uri)
+        uploading = true
+        uploadingName = picked.name
+        uploadProgress = null
+        uploadError = null
+        scope.launch {
+            try {
+                val uploaded = DriveUpload.upload(
+                    context, uri, picked, folderId, accessToken
+                ) { sent, total ->
+                    uploadProgress = if (total > 0) {
+                        (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        null
+                    }
+                }
+                WorkspaceApi.sendFile(
+                    config,
+                    token,
+                    DriveUpload.fileMessageBody(draft),
+                    uploaded.name,
+                    uploaded.sizeBytes,
+                    uploaded.webViewLink,
+                    uploaded.mimeType
+                )
+                draftValue = TextFieldValue("")
+                pendingUploadUri = null
+                refresh()
+            } catch (failure: DriveUpload.DriveUploadException) {
+                uploadError = failure.message
+            } catch (failure: Exception) {
+                uploadError = WorkspaceApi.friendly(failure)
+            } finally {
+                uploading = false
+                uploadProgress = null
+            }
+        }
+    }
+
+    // Hasil layar persetujuan Google (sekali saja, lalu token dipakai
+    // langsung pada unggahan berikutnya).
+    val authLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val uri = pendingUploadUri
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            runCatching {
+                Identity.getAuthorizationClient(context)
+                    .getAuthorizationResultFromIntent(result.data)
+                    .accessToken
+            }.getOrNull()?.takeIf { it.isNotBlank() }?.let { accessToken ->
+                doUpload(uri, accessToken)
+            } ?: run {
+                uploadError = "Izin Google Drive belum diberikan. " +
+                    "Ketuk Coba lagi untuk memberi izin."
+            }
+        } else if (uri != null) {
+            uploadError = "Izin Google Drive belum diberikan. " +
+                "Ketuk Coba lagi untuk memberi izin."
+        }
+    }
+
+    /** Minta token Drive; tampilkan penjelasan sekali bila perlu persetujuan. */
+    fun authorizeAndUpload(uri: Uri) {
+        pendingUploadUri = uri
+        uploadError = null
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(DriveUpload.DRIVE_SCOPE)))
+            .build()
+        Identity.getAuthorizationClient(context).authorize(request)
+            .addOnSuccessListener { result ->
+                val accessToken = result.accessToken
+                when {
+                    result.hasResolution() -> {
+                        authExplainIntent = result.pendingIntent
+                    }
+                    !accessToken.isNullOrBlank() -> doUpload(uri, accessToken)
+                    else -> uploadError =
+                        "Izin Google Drive belum diberikan. " +
+                            "Ketuk Coba lagi untuk memberi izin."
+                }
+            }
+            .addOnFailureListener {
+                uploadError = "Tidak bisa meminta izin Google Drive. " +
+                    "Pastikan akun Google terhubung di ponsel, lalu coba lagi."
+            }
+    }
+
+    /** Mulai unggah: periksa folder + ukuran dulu, baru otorisasi. */
+    fun startUpload(uri: Uri) {
+        if (uploading) return
+        if (driveFolderId == null) {
+            showFolderMissing = true
+            return
+        }
+        val picked = DriveUpload.describePickedFile(context, uri)
+        val tooLarge = DriveUpload.tooLargeMessage(picked.sizeBytes)
+        if (tooLarge != null) {
+            pendingUploadUri = null
+            uploadError = tooLarge
+            return
+        }
+        authorizeAndUpload(uri)
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) startUpload(uri)
     }
 
     LaunchedEffect(config, token) {
@@ -743,8 +923,12 @@ fun WorkspaceScreen(
                                         },
                                         onLongClick = {
                                             if (!isOwnerRow) {
-                                                draft = (draft.trimEnd() +
+                                                val inserted = (draft.trimEnd() +
                                                     " @${member.id} ").trimStart()
+                                                draftValue = TextFieldValue(
+                                                    inserted,
+                                                    TextRange(inserted.length)
+                                                )
                                                 showMembers = false
                                             }
                                         }
@@ -923,8 +1107,12 @@ fun WorkspaceScreen(
                                     Modifier.combinedClickable(
                                         onClick = { member?.let { openMember(it) } },
                                         onLongClick = {
-                                            draft = (draft.trimEnd() +
+                                            val inserted = (draft.trimEnd() +
                                                 " @${message.memberId} ").trimStart()
+                                            draftValue = TextFieldValue(
+                                                inserted,
+                                                TextRange(inserted.length)
+                                            )
                                         }
                                     )
                                 ) {
@@ -1149,6 +1337,143 @@ fun WorkspaceScreen(
                 }
             }
         }
+        // Saran @mention (alpha.15): mengetik "@" membuka daftar
+        // anggota di atas composer; ketuk menyisipkan "@id " dan
+        // fokus tetap di composer.
+        val mentionQuery = activeMentionQuery(
+            draftValue.text, draftValue.selection.start
+        )
+        val mentionSuggestions = mentionQuery?.let { query ->
+            filterMentionMembers(members, query.query, config.owner.memberId)
+        }.orEmpty()
+        if (mentionQuery != null && mentionSuggestions.isNotEmpty()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.card,
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
+                shadowElevation = 3.dp
+            ) {
+                Column(
+                    Modifier
+                        .heightIn(max = 264.dp)
+                        .padding(vertical = 4.dp)
+                ) {
+                    mentionSuggestions.take(6).forEach { member ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val (newText, cursor) = applyMention(
+                                        draftValue.text, mentionQuery, member.id
+                                    )
+                                    draftValue = TextFieldValue(
+                                        newText.take(2000),
+                                        TextRange(cursor.coerceAtMost(2000))
+                                    )
+                                    composerFocus.requestFocus()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AvatarBadge(
+                                member.displayName.take(1).uppercase(),
+                                parseHexColor(member.colorHex, colors.navy),
+                                34
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    member.displayName,
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "@${member.id}",
+                                    color = colors.muted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Status unggah Drive (alpha.15): bilah tipis berprogres di
+        // atas composer; galat tenang dengan tombol coba lagi.
+        if (uploading) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.card,
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.line)
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Mengunggah $uploadingName ke Drive\u2026",
+                        color = colors.ink,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val progress = uploadProgress
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.navy
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.navy
+                        )
+                    }
+                }
+            }
+        }
+        uploadError?.let { text ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text,
+                    color = colors.red,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (pendingUploadUri != null && !uploading) {
+                    TextButton(onClick = {
+                        pendingUploadUri?.let { startUpload(it) }
+                    }) { Text("Coba lagi") }
+                }
+                IconButton(
+                    onClick = { uploadError = null },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Tutup pesan galat unggah",
+                        tint = colors.muted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
         // Composer menyatu (alpha.13): satu bilah membulat, lampiran di
         // kiri dalam, tombol kirim lingkaran navy di kanan dalam.
         Surface(
@@ -1165,22 +1490,42 @@ fun WorkspaceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { if (driveEnabled) showFileDialog = true },
-                    enabled = driveEnabled,
+                    onClick = {
+                        if (uploading) return@IconButton
+                        if (driveFolderId == null) {
+                            showFolderMissing = true
+                        } else {
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        }
+                    },
+                    enabled = !uploading,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         Icons.Filled.AttachFile,
-                        contentDescription = "Lampirkan berkas Drive",
-                        tint = if (driveEnabled) colors.ink else colors.muted,
+                        contentDescription = "Lampirkan berkas",
+                        tint = if (uploading) colors.muted else colors.ink,
                         modifier = Modifier.size(21.dp)
                     )
                 }
                 BasicTextField(
-                    value = draft,
-                    onValueChange = { draft = it.take(2000) },
+                    value = draftValue,
+                    onValueChange = { value ->
+                        draftValue = if (value.text.length > 2000) {
+                            value.copy(
+                                text = value.text.take(2000),
+                                selection = TextRange(
+                                    value.selection.start.coerceAtMost(2000),
+                                    value.selection.end.coerceAtMost(2000)
+                                )
+                            )
+                        } else {
+                            value
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
+                        .focusRequester(composerFocus)
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     textStyle = TextStyle(color = colors.ink, fontSize = 15.sp),
                     cursorBrush = SolidColor(colors.navy),
@@ -1203,13 +1548,13 @@ fun WorkspaceScreen(
                         .size(42.dp)
                         .clickable {
                             val text = draft.trim()
-                            if (text.isEmpty() || busy) return@clickable
+                            if (text.isEmpty() || busy || uploading) return@clickable
                             busy = true
                             actionError = null
                             scope.launch {
                                 try {
                                     WorkspaceApi.send(config, token, text)
-                                    draft = ""
+                                    draftValue = TextFieldValue("")
                                     refresh()
                                 } catch (failure: Exception) {
                                     actionError = WorkspaceApi.friendly(failure)
@@ -1239,102 +1584,65 @@ fun WorkspaceScreen(
             }
         }
 
-        if (showFileDialog) {
-            var fileName by remember { mutableStateOf("") }
-            var fileUrl by remember { mutableStateOf("") }
-            var fileSizeText by remember { mutableStateOf("") }
-            var fileError by remember { mutableStateOf<String?>(null) }
+        // Folder Drive belum dikonfigurasi (alpha.15): arahkan Bos ke
+        // Pengaturan Ruang Kerja, jangan tampilkan formulir manual.
+        if (showFolderMissing) {
             AlertDialog(
-                onDismissRequest = { showFileDialog = false },
-                title = { Text("Kirim berkas Drive") },
+                onDismissRequest = { showFolderMissing = false },
+                title = { Text("Folder Drive belum diisi") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "1. Buka folder Drive dan unggah berkasnya. " +
-                                "2. Salin tautan berkas, tempel di bawah, lalu kirim. " +
-                                "Kartu berkas muncul di chat.",
-                            color = colors.muted,
-                            fontSize = 13.sp
-                        )
-                        GhostButton(dark, "Buka folder Drive") {
-                            driveFolderId?.let {
-                                openUrl(
-                                    context,
-                                    "https://drive.google.com/drive/folders/$it"
-                                )
-                            }
-                        }
-                        TextFieldBox(dark, fileName, { fileName = it }, "Nama berkas")
-                        TextFieldBox(
-                            dark, fileUrl, { fileUrl = it },
-                            "Tautan berkas Drive",
-                            keyboardType = KeyboardType.Uri,
-                            supporting = "Tempel tautan berkas dari Drive."
-                        )
-                        TextFieldBox(
-                            dark, fileSizeText, { fileSizeText = it },
-                            "Ukuran (opsional, contoh: 2,4 MB)"
-                        )
-                        fileError?.let { text ->
-                            Text(
-                                text,
-                                color = colors.red,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
+                    Text(
+                        "Isi Tautan Folder Drive bersama terlebih dahulu di " +
+                            "Pengaturan Ruang Kerja, bagian Berbagi File (Drive). " +
+                            "Sesudah itu berkas yang dilampirkan langsung " +
+                            "terunggah ke folder tersebut."
+                    )
                 },
                 confirmButton = {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = {
-                            val name = fileName.trim()
-                            val link = fileUrl.trim()
-                            val size = parseFileSizeBytes(fileSizeText)
-                            val problem = when {
-                                name.isEmpty() -> "Nama berkas wajib diisi."
-                                name.length > 240 -> "Nama berkas maksimal 240 karakter."
-                                !link.startsWith("https://") ||
-                                    !link.contains("drive.google.com") ->
-                                    "Tautan berkas harus tautan Drive " +
-                                        "(https://drive.google.com/...)."
-                                fileSizeText.isNotBlank() && (size == null || size < 0) ->
-                                    "Ukuran tidak dikenali, contoh: 2,4 MB."
-                                else -> null
-                            }
-                            if (problem != null) {
-                                fileError = problem
-                                return@TextButton
-                            }
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val body = draft.trim()
-                                        .ifBlank { "Mengirim berkas: $name" }
-                                    WorkspaceApi.sendFile(
-                                        config,
-                                        token,
-                                        body,
-                                        name,
-                                        size,
-                                        link,
-                                        WorkspaceApi.mimeForFileName(name)
-                                    )
-                                    draft = ""
-                                    showFileDialog = false
-                                    refresh()
-                                } catch (failure: Exception) {
-                                    fileError = WorkspaceApi.friendly(failure)
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    ) { Text("Kirim berkas") }
+                    TextButton(onClick = {
+                        showFolderMissing = false
+                        onOpenWorkspaceSettings()
+                    }) { Text("Buka Pengaturan Ruang Kerja") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showFileDialog = false }) { Text("Batal") }
+                    TextButton(onClick = { showFolderMissing = false }) {
+                        Text("Nanti saja")
+                    }
+                }
+            )
+        }
+
+        // Penjelasan izin Google Drive, sekali sebelum layar
+        // persetujuan Google tampil (alpha.15).
+        authExplainIntent?.let { pendingIntent ->
+            AlertDialog(
+                onDismissRequest = { authExplainIntent = null },
+                title = { Text("Izin Google Drive") },
+                text = {
+                    Text(
+                        "Untuk mengunggah berkas langsung ke folder Drive " +
+                            "bersama, aplikasi memerlukan izin akses Google " +
+                            "Drive dari akun Bos. Izin ini hanya diminta " +
+                            "sekali; sesudahnya berkas langsung terunggah " +
+                            "dan muncul sebagai kartu di chat."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        authExplainIntent = null
+                        authLauncher.launch(
+                            IntentSenderRequest.Builder(
+                                pendingIntent.intentSender
+                            ).build()
+                        )
+                    }) { Text("Lanjut") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        authExplainIntent = null
+                        uploadError = "Izin Google Drive belum diberikan. " +
+                            "Ketuk Coba lagi untuk memberi izin."
+                    }) { Text("Batal") }
                 }
             )
         }
@@ -2622,8 +2930,22 @@ fun WorkspaceSettingsScreen(
                                 }
                             }
                         }
+                        GhostButton(dark, "Buka folder Drive") {
+                            val folderUrl =
+                                TeamStore.driveFolderWebUrl(draft.driveFolderUrl)
+                            if (folderUrl == null) {
+                                driveNotice = null
+                                driveError = "Tempel tautan folder Drive " +
+                                    "terlebih dahulu."
+                            } else {
+                                openUrl(context, folderUrl)
+                            }
+                        }
                         Text(
-                            "Folder harus dibagikan sebagai Editor ke akun yang " +
+                            "Berkas yang dilampirkan di Ruang Kerja langsung " +
+                                "terunggah ke folder ini (izin Google Drive " +
+                                "diminta sekali). Folder harus dibagikan " +
+                                "sebagai Editor ke akun yang " +
                                 "dipakai agent, supaya mereka juga bisa mengunggah.",
                             color = colors.muted,
                             fontSize = 12.sp

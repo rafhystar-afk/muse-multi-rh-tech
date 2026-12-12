@@ -4,6 +4,38 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
+> **v3.0.0-alpha.15 — panggilan @mention + unggah Drive langsung.**
+> Mengetik "@" di composer Ruang Kerja membuka daftar saran anggota
+> (avatar, nama, @id) yang menyaring sambil mengetik; ketuk saran
+> menyisipkan "@id " dan fokus tetap di composer. @mention di
+> gelembung pesan tetap disorot, tahan lama profil tetap menyisipkan
+> mention.
+>
+> **Unggah berkas langsung, tanpa formulir:** formulir manual
+> "Kirim berkas Drive" dihapus. Tombol lampiran membuka pemilih
+> berkas sistem; berkas terpilih langsung terunggah ke folder Drive
+> bersama yang dikonfigurasi di Pengaturan Ruang Kerja, lalu kartu
+> berkas (nama, ukuran, Buka/Unduh) muncul otomatis di chat dan
+> langsung bisa dibuka. Draf composer menjadi keterangan bila ada.
+> Batas 200 MB per berkas; progres unggah tampil di atas composer;
+> galat ditampilkan tenang dengan tombol coba lagi. Tombol "Buka
+> folder Drive" pindah ke kartu Berbagi File di Pengaturan Ruang
+> Kerja.
+>
+> **Izin Google Drive (sekali):** unggahan memakai Google Identity
+> Services AuthorizationClient + Drive REST API dengan scope
+> `https://www.googleapis.com/auth/drive` (scope penuh, karena
+> `drive.file` tidak mencakup folder lama yang tidak dibuat
+> aplikasi). Layar persetujuan Google akan meminta akses Drive.
+> Penyiapan satu kali di Google Cloud Console: buat Android OAuth
+> client (package `id.rhtech.musemulti`, SHA-1 sertifikat
+> penandatangan), aktifkan Drive API, dan tambahkan akun sendiri
+> sebagai test user bila layar persetujuan masih dalam pengujian.
+> Tidak ada client secret di aplikasi.
+>
+> Tampilan dan fungsi lain tetap seperti v3.0.0-alpha.14. Tanpa SQL
+> rerun — backend tidak berubah.
+>
 > **v3.0.0-alpha.14 — perbaikan kartu file palsu "null".** Sejak SQL
 > penyiapan lengkap dijalankan, snapshot membawa kunci file_* bernilai
 > JSON null untuk pesan teks; parser lama mengubahnya menjadi string
@@ -67,7 +99,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.14 (versionCode 30014)
+- **Versi saat ini:** v3.0.0-alpha.15 (versionCode 30015)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

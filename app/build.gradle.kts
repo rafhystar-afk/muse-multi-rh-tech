@@ -21,8 +21,8 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30014
-        versionName = "3.0.0-alpha.14"
+        versionCode = 30015
+        versionName = "3.0.0-alpha.15"
     }
 
     signingConfigs {
@@ -85,6 +85,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    // Google Identity Services: AuthorizationClient untuk izin Drive (alpha.15)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
