@@ -350,7 +350,7 @@ object WorkspaceApi {
                 createdByMemberId = item.stringOrEmpty("created_by_member_id")
             )
         }
-    }
+
 
     suspend fun createTask(
         config: WorkspaceRecord,
@@ -420,7 +420,7 @@ object WorkspaceApi {
                 parentTaskId = item.longOrDefault("task_id", taskId)
             )
         }.sortedBy { it.sortOrder }
-    }
+
 
     suspend fun createStep(
         config: WorkspaceRecord,
