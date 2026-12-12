@@ -62,6 +62,15 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v3.0.0-alpha.18", "4.0.0"))
     }
 
+    // (g) v4.0.1 (koreksi logo Desain 7) lebih baru dari v4.0.0;
+    // terpasang 4.0.1 tidak ditawari update hantu.
+    @Test
+    fun v401IsNewerThanV400() {
+        assertTrue(isUpdateAvailable("v4.0.1", "4.0.0"))
+        assertFalse(isUpdateAvailable("v4.0.1", "4.0.1"))
+        assertFalse(isUpdateAvailable("v4.0.0", "4.0.1"))
+    }
+
     @Test
     fun normalizeTagVersionKeepsAlphaSuffix() {
         assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))

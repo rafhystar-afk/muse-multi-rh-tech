@@ -1,22 +1,18 @@
 # Muse Multi RH Tech
 
-<p align="center"><img src="docs/logo.png" alt="Logo Muse Multi Cards" width="180"></p>
+<p align="center"><img src="docs/logo.png" alt="Logo Muse Multi Wordmark" width="180"></p>
 
 Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v4.0.0 — rilis stabil pertama: logo resmi Muse Multi Cards +
-> halaman Pengaturan dirapikan.** Ikon launcher dan logo di dalam aplikasi
-> (header Beranda, kartu update Pengaturan, ikon notifikasi) kini
-> memakai desain pilihan Bos: tanda M Muse putih di kartu biru,
-> kartu hijau/oranye di belakangnya, tulisan MULTI, dan lencana
-> heksagon RH Tech minor di pojok. Ikon adaptive dikomposisi agar
-> tulisan MULTI dan lencana RH tidak terpotong masker lingkaran.
-> Halaman Pengaturan: label "Pengaturan Ruang Kerja" tampil penuh
-> tanpa terpotong, tombol seimbang, teks Memori WebView rapi, dan
-> kartu terakhir tidak tertutup homebar. Tanpa SQL rerun — backend
-> tidak berubah.
+> **v4.0.1 — koreksi logo resmi ke Desain 7 Muse Multi Wordmark.**
+> Ikon launcher dan logo di dalam aplikasi (header Beranda, kartu
+> update Pengaturan) kini memakai Desain 7: tanda M Muse biru,
+> tulisan MULTI MUSE.AI, *by RH TECH*, dan lencana heksagon
+> RH Tech minor. Ikon launcher diberi padding lega agar tidak
+> dempet dengan tepi masker lingkaran/squircle di layar ponsel.
+> Tanpa SQL rerun — backend tidak berubah.
 >
 > **v3.0.0-alpha.18 — audit Sesi, Monitor/RAM, dan Tugas.**
 > Halaman Tugas kini membedakan backend yang memang kosong, filter
@@ -173,13 +169,13 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.0 (versionCode 40000)
+- **Versi saat ini:** v4.0.1 (versionCode 40001)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
 ## Fitur
 
-- **Beranda** — header logo Muse Multi Cards + "Muse Multi" + status "Online • N ms",
+- **Beranda** — header logo Muse Multi Wordmark + "Muse Multi" + status "Online • N ms",
   tombol refresh + gerigi → Pengaturan, pil filter Semua/Aktif + tombol
   "Tambah" (lembar Tambah Akun), deck kartu akun geser (bunyi geser +
   getaran), pita "Sisa N% • Weekly" + "Extra: …" persis peraja (termasuk
@@ -238,7 +234,7 @@ Tidak perlu menjalankan ulang SQL untuk update aplikasi biasa.
 - **Basis:** peraja/muse-multi v1.3.3 (MIT, Copyright (c) 2026 peraja) —
   teks MIT dipertahankan utuh di `LICENSE-MIT-PERAJA`. Gambar maskot trio
   dari basis peraja sudah tidak dipakai sejak v4.0.0 (diganti logo
-  Muse Multi Cards).
+  Muse Multi Wordmark, Desain 7 sejak v4.0.1).
 - **Caveat upstream:** basis peraja adalah turunan dari
   gustitriprayoga/muse-multi yang **masih tanpa lisensi** (GitHub 404).
   MIT peraja hanya jelas berlaku untuk karya peraja sendiri. Klaim

@@ -122,11 +122,11 @@ fun SettingsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // alpha.19: logo resmi Muse Multi Cards
+                            // alpha.19: logo resmi Muse Multi Wordmark (Desain 7)
                             // menggantikan maskot plush lama.
                             Image(
-                                painter = painterResource(id = R.drawable.logo_muse_multi_cards),
-                                contentDescription = "Logo Muse Multi Cards",
+                                painter = painterResource(id = R.drawable.logo_muse_multi_wordmark),
+                                contentDescription = "Logo Muse Multi Wordmark",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(52.dp)

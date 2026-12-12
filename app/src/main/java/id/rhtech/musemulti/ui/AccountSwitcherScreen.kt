@@ -179,7 +179,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "4.0.0",
+    installedVersion: String = "4.0.1",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -613,7 +613,7 @@ private fun AccountsPage(
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Clean airy header with the Muse Multi Cards logo (alpha.19)
+        // Clean airy header with the Muse Multi Wordmark logo (Desain 7) (alpha.19)
         item(key = "cards_header", contentType = "header") {
             Column(
                 modifier = Modifier
@@ -633,8 +633,8 @@ private fun AccountsPage(
                         modifier = Modifier.weight(1f)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.logo_muse_multi_cards),
-                            contentDescription = "Logo Muse Multi Cards",
+                            painter = painterResource(id = R.drawable.logo_muse_multi_wordmark),
+                            contentDescription = "Logo Muse Multi Wordmark",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(48.dp)
