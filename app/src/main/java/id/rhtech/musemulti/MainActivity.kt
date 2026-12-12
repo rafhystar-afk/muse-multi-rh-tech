@@ -42,6 +42,7 @@ import id.rhtech.musemulti.ui.HomeTelemetry
 import id.rhtech.musemulti.ui.MuseAccount
 import id.rhtech.musemulti.ui.MuseUsageQuota
 import id.rhtech.musemulti.ui.MuseVaultTheme
+import id.rhtech.musemulti.ui.returnTabForOrigin
 import id.rhtech.musemulti.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -121,7 +122,10 @@ class MainActivity : ComponentActivity() {
     // dari kode dorman (TeamStore/TeamScreens/WorkspaceApi, port alpha.6).
     private lateinit var teamStore: TeamStore
     private var workspaceConfig by mutableStateOf(WorkspaceRecord())
-    private var workspaceReturn by mutableStateOf(HomeTab.BERANDA)
+    // Tab asal saat akun dibuka (alpha.14): kembali dari WebView
+    // mendarat di tab ini — dari Ruang Kerja kembali ke Ruang Kerja,
+    // dari Beranda kembali ke Beranda, dst.
+    private var accountOriginTab by mutableStateOf(HomeTab.ACCOUNTS)
     private var pendingCreateTask by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,7 +208,7 @@ class MainActivity : ComponentActivity() {
                         onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
                         onOpenAccount = { target -> openAccount(target) },
                         onOpenWorkspaceAccount = { target ->
-                            openAccount(target, fromWorkspace = true)
+                            openAccount(target, originTab = HomeTab.WORKSPACE)
                         },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
@@ -352,7 +356,11 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onBackToAccounts = { returnToHome() },
-                        backLabel = if (workspaceReturn == HomeTab.WORKSPACE) {
+                        // Dari Ruang Kerja, back sistem/gesture langsung
+                        // kembali ke Ruang Kerja (bukan menelusuri
+                        // riwayat WebView dulu).
+                        directBack = accountOriginTab == HomeTab.WORKSPACE,
+                        backLabel = if (accountOriginTab == HomeTab.WORKSPACE) {
                             "Kembali ke Ruang Kerja"
                         } else {
                             "Kembali ke Home"
@@ -484,9 +492,9 @@ class MainActivity : ComponentActivity() {
         }
         // Keep warm WebViews running while inside the app so incoming messages trigger in-app badges
         activeAccountId = null
-        // Kembali ke tab asal (alpha.10), lalu reset ke Beranda.
-        selectedHomeTab = workspaceReturn
-        workspaceReturn = HomeTab.BERANDA
+        // Kembali langsung ke tab asal saat akun dibuka (alpha.14).
+        selectedHomeTab = returnTabForOrigin(accountOriginTab)
+        accountOriginTab = selectedHomeTab
         refreshTelemetry(probeNetwork = true, checkCookies = true)
     }
 
@@ -510,10 +518,14 @@ class MainActivity : ComponentActivity() {
         accountRepository.saveAccounts(updated)
     }
 
-    private fun openAccount(account: MuseAccount, fromWorkspace: Boolean = false) {
-        // Kembali dari WebView ke tab asal (alpha.10): dari Ruang Kerja
-        // kembali ke tab Ruang Kerja, dari tempat lain ke Beranda.
-        workspaceReturn = if (fromWorkspace) HomeTab.WORKSPACE else HomeTab.BERANDA
+    private fun openAccount(
+        account: MuseAccount,
+        originTab: HomeTab = selectedHomeTab
+    ) {
+        // Ingat tab asal (alpha.14). Ganti akun dari toolbar WebView
+        // mempertahankan asal yang sama karena selectedHomeTab tidak
+        // berubah selama WebView terbuka.
+        accountOriginTab = returnTabForOrigin(originTab)
         if (activeAccountId != null && activeAccountId != account.id) {
             flushActiveSessionDuration()
         }

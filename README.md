@@ -27,6 +27,12 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > membuka muse.ai-nya, tahan lama menyisipkan @mention, baris
 > Owner tidak membuka apa-apa.
 >
+> **Kembali ke tab asal:** membuka profil agent dari Ruang Kerja
+> lalu kembali — tombol kembali maupun back sistem/gesture —
+> langsung mendarat di halaman Ruang Kerja dengan draft composer
+> dan posisi scroll utuh. Membuka akun dari Beranda tetap kembali
+> ke Beranda (asal diingat, bukan di-hardcode).
+>
 > Tampilan dan fungsi lain tetap seperti v3.0.0-alpha.13. Tanpa SQL
 > rerun — backend tidak berubah.
 >

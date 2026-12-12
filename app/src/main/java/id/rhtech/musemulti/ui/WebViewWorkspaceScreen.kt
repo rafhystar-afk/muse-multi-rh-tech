@@ -69,6 +69,9 @@ fun WebViewWorkspaceScreen(
     // Label tombol kembali (alpha.10): "Kembali ke Ruang Kerja" bila
     // dibuka dari tab Ruang Kerja, "Kembali ke Home" bila dari Beranda.
     backLabel: String = "Kembali ke Home",
+    // True bila dibuka dari Ruang Kerja: back sistem/gesture langsung
+    // kembali ke Ruang Kerja, tanpa menelusuri riwayat WebView.
+    directBack: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var loadProgress by remember(activeAccount.id) { mutableIntStateOf(0) }
@@ -87,7 +90,7 @@ fun WebViewWorkspaceScreen(
 
     BackHandler {
         val webView = currentWebView
-        if (webView != null && webView.canGoBack()) {
+        if (!directBack && webView != null && webView.canGoBack()) {
             webView.goBack()
         } else {
             latestOnBackToAccounts()

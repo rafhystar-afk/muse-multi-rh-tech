@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -80,6 +81,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -470,6 +472,19 @@ internal fun pendingDecisionSummary(
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
+/** Gulir otomatis ke pesan terakhir hanya pada muatan pertama dari
+ *  posisi atas (masuk Ruang Kerja) atau saat pesan BARU tiba — bukan
+ *  saat kembali dari profil agent dengan posisi scroll tersimpan
+ *  (alpha.14), agar posisi baca Bos tidak hilang. */
+internal fun shouldAutoScrollWorkspace(
+    lastSeenMessageId: Long?,
+    lastMessageId: Long,
+    firstVisibleItemIndex: Int
+): Boolean = when {
+    lastSeenMessageId == null -> firstVisibleItemIndex == 0
+    else -> lastMessageId > lastSeenMessageId
+}
+
 /** Potongan teks pesan: biasa atau @mention (untuk penyorotan). */
 internal data class MentionSegment(val text: String, val isMention: Boolean)
 
@@ -535,7 +550,10 @@ fun WorkspaceScreen(
     var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
     var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
     var choiceSets by remember { mutableStateOf<List<ChoiceSetRecord>>(emptyList()) }
-    var draft by remember { mutableStateOf("") }
+    // Draft + posisi scroll bertahan saat membuka profil agent lalu
+    // kembali (alpha.14): layar ini keluar dari komposisi selama
+    // WebView akun tampil, jadi state disimpan saveable.
+    var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var busyDecision by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -553,7 +571,10 @@ fun WorkspaceScreen(
     var memberPrompt by remember { mutableStateOf<MemberOpenPrompt?>(null) }
     var showMembers by remember { mutableStateOf(false) }
     var sectionsExpanded by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
+    val listState = rememberSaveable(saver = LazyListState.Saver) {
+        LazyListState()
+    }
+    var lastSeenMessageId by rememberSaveable { mutableStateOf<Long?>(null) }
     val pullState = rememberPullToRefreshState()
 
     suspend fun refresh() {
@@ -633,7 +654,14 @@ fun WorkspaceScreen(
         ?.filterNot { it.id in (snapshot?.retractedIds ?: emptySet()) }
         .orEmpty()
     LaunchedEffect(visible.lastOrNull()?.id) {
-        if (visible.isNotEmpty()) listState.animateScrollToItem(visible.lastIndex)
+        val lastId = visible.lastOrNull()?.id
+        if (lastId != null && shouldAutoScrollWorkspace(
+                lastSeenMessageId, lastId, listState.firstVisibleItemIndex
+            )
+        ) {
+            listState.animateScrollToItem(visible.lastIndex)
+        }
+        if (lastId != null) lastSeenMessageId = lastId
     }
 
     Column(Modifier.fillMaxSize().background(colors.canvas)) {

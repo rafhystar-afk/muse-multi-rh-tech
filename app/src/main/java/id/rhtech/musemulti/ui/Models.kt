@@ -20,6 +20,12 @@ enum class AccountFilter(val label: String) {
  *  BERANDA/WORKSPACE/TASKS adalah nilai DORMAN untuk navigasi tim RH Tech
  *  (TeamScreens.kt, tidak terekspos di UI alpha.7) supaya halaman tim
  *  (Ruang Kerja, Tugas) bisa dibangun kembali satu persatu sesudahnya. */
+/** Tab tujuan saat kembali dari WebView akun: tab asal saat akun
+ *  dibuka (alpha.14). BERANDA adalah alias lama tanpa konten, jadi
+ *  dipetakan ke ACCOUNTS. */
+fun returnTabForOrigin(origin: HomeTab): HomeTab =
+    if (origin == HomeTab.BERANDA) HomeTab.ACCOUNTS else origin
+
 enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
     MONITOR("Monitor"),
