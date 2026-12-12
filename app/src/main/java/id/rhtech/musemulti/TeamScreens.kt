@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -76,8 +78,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -474,6 +478,30 @@ internal fun pendingDecisionSummary(
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
+/** Total item menunggu keputusan Bos (alpha.17): persetujuan
+ *  berstatus pending + set pilihan yang belum diputuskan. Dipakai
+ *  lencana lonceng dan bilah tipis agar hitungannya selalu sama. */
+internal fun pendingDecisionCount(
+    approvalStatuses: List<String>,
+    choiceStatuses: List<String>
+): Int = approvalStatuses.count { it == "pending" } +
+    choiceStatuses.count { it != "decided" }
+
+/** Teks lencana lonceng; null = lencana disembunyikan (nol). */
+internal fun decisionBadgeText(count: Int): String? = when {
+    count <= 0 -> null
+    count > 99 -> "99+"
+    else -> count.toString()
+}
+
+/** Deskripsi aksesibilitas lonceng, termasuk jumlah menunggu. */
+internal fun decisionBellDescription(count: Int): String =
+    if (count > 0) {
+        "Pengingat keputusan, $count menunggu keputusan Anda"
+    } else {
+        "Pengingat keputusan, tidak ada yang menunggu"
+    }
+
 /** Gulir otomatis ke pesan terakhir hanya pada muatan pertama dari
  *  posisi atas (masuk Ruang Kerja) atau saat pesan BARU tiba — bukan
  *  saat kembali dari profil agent dengan posisi scroll tersimpan
@@ -645,6 +673,7 @@ fun WorkspaceScreen(
     var memberPrompt by remember { mutableStateOf<MemberOpenPrompt?>(null) }
     var showMembers by remember { mutableStateOf(false) }
     var sectionsExpanded by remember { mutableStateOf(false) }
+    var showDecisions by remember { mutableStateOf(false) }
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
@@ -983,6 +1012,46 @@ fun WorkspaceScreen(
                     }
                 }
             }
+            // Lonceng pengingat keputusan (alpha.17): di samping
+            // gerigi; lencana = persetujuan + pilihan yang menunggu
+            // keputusan Bos, hilang bila tidak ada. Ketuk membuka
+            // panel keputusan.
+            val pendingCount = pendingDecisionCount(
+                approvals.map { it.status },
+                choiceSets.map { it.status }
+            )
+            Box {
+                IconButton(
+                    onClick = { showDecisions = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = decisionBellDescription(pendingCount),
+                        tint = if (pendingCount > 0) colors.amber else colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                decisionBadgeText(pendingCount)?.let { badge ->
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 2.dp)
+                            .clip(CircleShape)
+                            .background(colors.red)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            badge,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = onOpenWorkspaceSettings,
                 modifier = Modifier.size(36.dp)
@@ -1195,6 +1264,7 @@ fun WorkspaceScreen(
         }
         val pendingApprovals = approvals.filter { it.status == "pending" }
         val pendingChoiceSets = choiceSets.count { it.status != "decided" }
+        // Hitungan yang sama dengan lencana lonceng (alpha.17).
         val decisionSummary = pendingDecisionSummary(
             pendingApprovals.size, pendingChoiceSets
         )
@@ -1247,76 +1317,24 @@ fun WorkspaceScreen(
                 }
             }
             if (sectionsExpanded) {
-                Box(
-                    Modifier
+                DecisionListContent(
+                    dark = dark,
+                    approvals = sortedApprovals,
+                    choiceSets = choiceSets,
+                    members = members,
+                    maxChoiceSets = 3,
+                    onDecideApproval = { approval, decision ->
+                        decidingApproval = approval to decision
+                        decisionNote = ""
+                    },
+                    onChooseOption = { set, option ->
+                        decidingChoice = set to option
+                    },
+                    modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                         .background(colors.canvas)
-                ) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(sortedApprovals, key = { "approval-${it.id}" }) { approval ->
-                            ApprovalCard(
-                                dark = dark,
-                                approval = approval,
-                                requester = members.firstOrNull {
-                                    it.id == approval.requesterMemberId
-                                },
-                                onDecide = { decision ->
-                                    decidingApproval = approval to decision
-                                    decisionNote = ""
-                                }
-                            )
-                        }
-                        if (choiceSets.isNotEmpty()) {
-                            item {
-                                NovuCard(dark, fill = colors.lightBlue) {
-                                    Text(
-                                        "Pilihan untuk Bos • ${choiceSets.size}",
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            }
-                        }
-                        items(choiceSets.take(3), key = { "choice-${it.id}" }) { set ->
-                            if (set.title.isNotBlank()) {
-                                Text(
-                                    set.title,
-                                    color = colors.ink,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
-                            }
-                            if (set.description.isNotBlank()) {
-                                Text(set.description, color = colors.muted, fontSize = 13.sp)
-                            }
-                            val requester = members.firstOrNull {
-                                it.id == set.requesterMemberId
-                            }
-                            if (requester != null) {
-                                Text(
-                                    "Dari ${requester.displayName}",
-                                    color = colors.muted,
-                                    fontSize = 12.sp
-                                )
-                            }
-                            set.options.forEachIndexed { index, option ->
-                                ChoiceOptionCard(
-                                    dark = dark,
-                                    option = option,
-                                    letter = ('A' + index).toString(),
-                                    chosen = set.decidedOptionId == option.id,
-                                    decided = set.status == "decided",
-                                    onChoose = { decidingChoice = set to option }
-                                )
-                            }
-                        }
-                    }
-                }
+                )
             }
         }
         actionError?.let { text ->
@@ -1655,6 +1673,102 @@ fun WorkspaceScreen(
             )
         }
 
+        // Panel keputusan dari lonceng (alpha.17): semua yang
+        // menunggu keputusan Bos, memakai kartu + dialog keputusan
+        // yang sama dengan bilah tipis. Item yang sudah diputuskan
+        // hilang dari panel dan lencana ikut berkurang.
+        if (showDecisions) {
+            val pendingOnlyApprovals = approvals
+                .filter { it.status == "pending" }
+                .sortedByDescending { it.id }
+            val pendingOnlyChoiceSets = choiceSets
+                .filter { it.status != "decided" }
+            ModalBottomSheet(
+                onDismissRequest = { showDecisions = false },
+                sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true
+                ),
+                containerColor = colors.canvas
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.85f)
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Menunggu keputusan",
+                                color = colors.ink,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                pendingDecisionSummary(
+                                    pendingOnlyApprovals.size,
+                                    pendingOnlyChoiceSets.size
+                                ) ?: "Tidak ada yang menunggu keputusan",
+                                color = colors.muted,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = { showDecisions = false },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Tutup panel keputusan",
+                                tint = colors.muted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    if (pendingOnlyApprovals.isEmpty() &&
+                        pendingOnlyChoiceSets.isEmpty()
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Tidak ada yang menunggu keputusan.",
+                                color = colors.muted,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else {
+                        DecisionListContent(
+                            dark = dark,
+                            approvals = pendingOnlyApprovals,
+                            choiceSets = pendingOnlyChoiceSets,
+                            members = snapshot?.members.orEmpty(),
+                            onDecideApproval = { approval, decision ->
+                                decidingApproval = approval to decision
+                                decisionNote = ""
+                            },
+                            onChooseOption = { set, option ->
+                                decidingChoice = set to option
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
         decidingApproval?.let { (approval, decision) ->
             AlertDialog(
                 onDismissRequest = { decidingApproval = null },
@@ -1991,6 +2105,88 @@ private fun DriveImageFullDialog(
                 )
             }
             NavyButton(true, "Buka / Unduh") { onOpen() }
+        }
+    }
+}
+
+
+/**
+ * Daftar kartu keputusan (persetujuan + pilihan) yang dipakai
+ * bersama bilah tipis di atas composer dan panel lonceng
+ * (alpha.17) — satu perilaku, tidak bercabang. Aksi keputusan
+ * diteruskan ke dialog konfirmasi yang sama.
+ */
+@Composable
+private fun DecisionListContent(
+    dark: Boolean,
+    approvals: List<ApprovalRecord>,
+    choiceSets: List<ChoiceSetRecord>,
+    members: List<MemberRecord>,
+    onDecideApproval: (ApprovalRecord, String) -> Unit,
+    onChooseOption: (ChoiceSetRecord, ChoiceOptionRecord) -> Unit,
+    modifier: Modifier = Modifier,
+    maxChoiceSets: Int = Int.MAX_VALUE
+) {
+    val colors = palette(dark)
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(approvals, key = { "approval-${it.id}" }) { approval ->
+            ApprovalCard(
+                dark = dark,
+                approval = approval,
+                requester = members.firstOrNull {
+                    it.id == approval.requesterMemberId
+                },
+                onDecide = { decision -> onDecideApproval(approval, decision) }
+            )
+        }
+        if (choiceSets.isNotEmpty()) {
+            item {
+                NovuCard(dark, fill = colors.lightBlue) {
+                    Text(
+                        "Pilihan untuk Bos • ${choiceSets.size}",
+                        color = colors.ink,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+        items(choiceSets.take(maxChoiceSets), key = { "choice-${it.id}" }) { set ->
+            if (set.title.isNotBlank()) {
+                Text(
+                    set.title,
+                    color = colors.ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            }
+            if (set.description.isNotBlank()) {
+                Text(set.description, color = colors.muted, fontSize = 13.sp)
+            }
+            val requester = members.firstOrNull {
+                it.id == set.requesterMemberId
+            }
+            if (requester != null) {
+                Text(
+                    "Dari ${requester.displayName}",
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
+            }
+            set.options.forEachIndexed { index, option ->
+                ChoiceOptionCard(
+                    dark = dark,
+                    option = option,
+                    letter = ('A' + index).toString(),
+                    chosen = set.decidedOptionId == option.id,
+                    decided = set.status == "decided",
+                    onChoose = { onChooseOption(set, option) }
+                )
+            }
         }
     }
 }

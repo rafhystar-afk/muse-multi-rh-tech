@@ -4,6 +4,22 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
+> **v3.0.0-alpha.17 — atur urutan kartu + lonceng keputusan.**
+> Di grid "SEMUA KARTU" Beranda, tahan kartu untuk mengangkatnya,
+> geser ke posisi baru (kartu lain bergeser menunjukkan slot
+> tujuan), lalu lepas untuk menaruh. Urutan bebas diatur, deck di
+> atas mengikuti urutan yang sama, dan urutan tersimpan sebagai
+> urutan daftar akun sehingga bertahan sesudah aplikasi ditutup;
+> akun baru menempel di akhir. Ketuk dan geser ke atas tetap
+> seperti sebelumnya; seret keluar grid atau tombol kembali
+> membatalkan.
+>
+> **Lonceng pengingat keputusan:** ikon lonceng di samping gerigi
+> Ruang Kerja dengan lencana jumlah persetujuan + pilihan yang
+> menunggu keputusan Owner (hilang bila nol). Ketuk lonceng
+> membuka panel berisi semua yang menunggu, memakai kartu dan
+> dialog keputusan yang sama dengan bilah tipis di atas composer.
+>
 > **v3.0.0-alpha.16 — izin mikrofon + notifikasi unduhan + gambar inline.**
 > Bicara suara di akun muse.ai kini bisa memakai mikrofon:
 > aplikasi menyertakan izin RECORD_AUDIO dan hanya memberikannya
@@ -126,7 +142,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.16 (versionCode 30016)
+- **Versi saat ini:** v3.0.0-alpha.17 (versionCode 30017)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

@@ -35,6 +35,47 @@ class WorkspaceUiLogicTest {
         )
     }
 
+    // Lonceng pengingat keputusan (alpha.17).
+
+    @Test
+    fun `lencana lonceng menjumlah persetujuan dan pilihan menunggu`() {
+        assertEquals(
+            3,
+            pendingDecisionCount(
+                listOf("pending", "approved", "pending"),
+                listOf("open", "decided")
+            )
+        )
+        assertEquals(0, pendingDecisionCount(emptyList(), emptyList()))
+        assertEquals(
+            0,
+            pendingDecisionCount(
+                listOf("approved", "rejected"),
+                listOf("decided")
+            )
+        )
+    }
+
+    @Test
+    fun `lencana disembunyikan saat nol dan dijepit 99 plus`() {
+        assertNull(decisionBadgeText(0))
+        assertEquals("1", decisionBadgeText(1))
+        assertEquals("12", decisionBadgeText(12))
+        assertEquals("99+", decisionBadgeText(150))
+    }
+
+    @Test
+    fun `deskripsi lonceng menyebut jumlah menunggu`() {
+        assertEquals(
+            "Pengingat keputusan, 2 menunggu keputusan Anda",
+            decisionBellDescription(2)
+        )
+        assertEquals(
+            "Pengingat keputusan, tidak ada yang menunggu",
+            decisionBellDescription(0)
+        )
+    }
+
     @Test
     fun `mention di tengah pesan terdeteksi`() {
         val segments = mentionSegments("Halo @hulk, tolong cek @kapten ya")

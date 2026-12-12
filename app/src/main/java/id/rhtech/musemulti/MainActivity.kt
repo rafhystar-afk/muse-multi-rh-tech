@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.16")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.17")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -329,6 +329,13 @@ class MainActivity : ComponentActivity() {
                             teamStore.saveWorkspace(next)
                         },
                         onWorkspaceAccountsChange = { next ->
+                            accounts = next
+                            accountRepository.saveAccounts(next)
+                        },
+                        // Urutan kartu hasil drag-and-drop (alpha.17):
+                        // daftar akun disusun ulang dan disimpan,
+                        // urutan bertahan sesudah aplikasi ditutup.
+                        onReorderAccounts = { next ->
                             accounts = next
                             accountRepository.saveAccounts(next)
                         },

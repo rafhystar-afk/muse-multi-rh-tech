@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,7 +14,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -79,7 +84,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,8 +107,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -111,6 +121,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import id.rhtech.musemulti.AppUpdateInfo
+import id.rhtech.musemulti.dragTargetIndex
+import id.rhtech.musemulti.moveItemInList
+import id.rhtech.musemulti.reconcileFilteredReorder
+import id.rhtech.musemulti.slotOffsetPx
 import id.rhtech.musemulti.ParticipantsScreen
 import id.rhtech.musemulti.R
 import id.rhtech.musemulti.TasksScreen
@@ -126,6 +140,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -162,7 +178,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.16",
+    installedVersion: String = "3.0.0-alpha.17",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -193,6 +209,9 @@ fun AccountSwitcherScreen(
     // alpha.16: naik setiap ketuk notifikasi unduhan (cadangan) —
     // membuka overlay daftar Unduhan.
     openDownloadsSignal: Int = 0,
+    // alpha.17: urutan kartu Beranda hasil drag-and-drop; daftar
+    // akun disusun ulang dan disimpan (accounts_json).
+    onReorderAccounts: (List<MuseAccount>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var inspectingAccountId by remember { mutableStateOf<String?>(null) }
@@ -275,7 +294,8 @@ fun AccountSwitcherScreen(
                         onOpenAccount = onOpenAccount,
                         onAddAccountClick = onAddAccountClick,
                         onOpenSettings = { onHomeTabSelected(HomeTab.SETTINGS) },
-                        onEditAvatar = { avatarEditingAccountId = it.id }
+                        onEditAvatar = { avatarEditingAccountId = it.id },
+                        onReorderAccounts = onReorderAccounts
                     )
 
                     HomeTab.MONITOR -> MonitorPage(
@@ -540,17 +560,20 @@ private fun AccountsPage(
     onOpenAccount: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
     onOpenSettings: () -> Unit,
-    onEditAvatar: (MuseAccount) -> Unit
+    onEditAvatar: (MuseAccount) -> Unit,
+    onReorderAccounts: (List<MuseAccount>) -> Unit = {}
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
-    val filteredAccounts = remember(accounts, selectedFilter) {
+    fun applyFilter(list: List<MuseAccount>): List<MuseAccount> =
         when (selectedFilter) {
-            AccountFilter.ALL -> accounts
-            AccountFilter.ACTIVE -> accounts.filter { it.status == AccountStatus.ACTIVE }
-            AccountFilter.NEW -> accounts.filter { it.status == AccountStatus.NEW }
+            AccountFilter.ALL -> list
+            AccountFilter.ACTIVE -> list.filter { it.status == AccountStatus.ACTIVE }
+            AccountFilter.NEW -> list.filter { it.status == AccountStatus.NEW }
         }
-    }
+    val filteredAccounts = remember(accounts, selectedFilter) { applyFilter(accounts) }
+    val lazyListState = rememberLazyListState()
+    var pageBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
 
     var frontIndex by remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
@@ -574,7 +597,16 @@ private fun AccountsPage(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = lazyListState,
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned {
+                val pos = it.positionInRoot()
+                pageBoundsInRoot = Rect(
+                    pos,
+                    Size(it.size.width.toFloat(), it.size.height.toFloat())
+                )
+            },
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -836,50 +868,51 @@ private fun AccountsPage(
                         color = MuseColors.TextMuted
                     )
                     Text(
-                        text = "Geser kartu ke atas atau ketuk",
+                        text = "Tahan & geser untuk mengatur urutan",
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
                 }
             }
 
-            // Compact 3-column mini-card grid so user never has to scroll far
-            val miniGridRows = filteredAccounts.withIndex().toList().chunked(3)
-            items(
-                items = miniGridRows,
-                key = { row -> "mini_row_" + row.joinToString("_") { it.value.id } },
-                contentType = { "mini_grid_row" }
-            ) { rowItems ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowItems.forEach { indexed ->
-                        val index = indexed.index
-                        val account = indexed.value
-                        val isSelected = index == frontIndex
-                        val isWarm = account.id in warmAccountIds
-                        CompactMiniAccountTile(
-                            account = account,
-                            isFrontCard = isSelected,
-                            isWarmInRam = isWarm,
-                            onTileClick = {
-                                if (!isSelected) {
-                                    selectCardIndex(index)
-                                } else {
-                                    onInspectAccount(account)
-                                }
-                            },
-                            onEnterClick = { onOpenAccount(account) },
-                            modifier = Modifier.weight(1f)
+            // Grid mini 3 kolom dengan drag-and-drop (alpha.17):
+            // tahan kartu untuk mengangkat, geser ke posisi baru,
+            // lepas untuk menaruh. Urutan tersimpan sebagai urutan
+            // daftar akun, jadi deck di atas mengikuti urutan sama.
+            item(key = "mini_grid", contentType = "mini_grid") {
+                ReorderableMiniGrid(
+                    accounts = filteredAccounts,
+                    frontAccountId = filteredAccounts
+                        .getOrNull(frontIndex)?.id,
+                    warmAccountIds = warmAccountIds,
+                    lazyListState = lazyListState,
+                    pageBoundsInRoot = { pageBoundsInRoot },
+                    onTileClick = { index, account ->
+                        if (index != frontIndex) {
+                            selectCardIndex(index)
+                        } else {
+                            onInspectAccount(account)
+                        }
+                    },
+                    onEnterClick = { onOpenAccount(it) },
+                    onReorder = { reorderedFiltered ->
+                        val frontId = filteredAccounts
+                            .getOrNull(frontIndex)?.id
+                        val newFullIds = reconcileFilteredReorder(
+                            accounts.map { it.id },
+                            reorderedFiltered.map { it.id }
                         )
-                    }
-                    repeat(3 - rowItems.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
+                        val byId = accounts.associateBy { it.id }
+                        val newFull = newFullIds.mapNotNull { byId[it] }
+                        onReorderAccounts(newFull)
+                        // Kartu depan tetap akun yang sama di posisi
+                        // barunya; deck mengikuti urutan tersimpan.
+                        val newIndex = applyFilter(newFull)
+                            .indexOfFirst { it.id == frontId }
+                        if (newIndex >= 0) frontIndex = newIndex
+                    },
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
             }
         }
     }
@@ -1331,6 +1364,292 @@ private fun WalletAccountCard(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Grid mini 3 kolom dengan drag-and-drop (alpha.17): tahan kartu
+ * (long-press) untuk mengangkatnya — membesar sedikit + bayangan +
+ * haptic — geser ke posisi baru sementara kartu lain bergeser
+ * menganimasikan pratinjau slot, lepas untuk menaruh. Urutan baru
+ * dilaporkan lewat [onReorder] (daftar tersaring hasil reorder);
+ * pemanggil merekonsiliasi ke daftar penuh dan menyimpan.
+ * Ketuk tetap memilih/memeriksa, tombol masuk tetap membuka akun;
+ * long-press tidak memicu ketuk. Seret keluar grid atau tombol
+ * kembali membatalkan dan posisi asal pulih. Dekat tepi atas/bawah
+ * halaman, daftar menggulir otomatis mengikuti jari.
+ */
+@Composable
+private fun ReorderableMiniGrid(
+    accounts: List<MuseAccount>,
+    frontAccountId: String?,
+    warmAccountIds: Set<String>,
+    lazyListState: LazyListState,
+    pageBoundsInRoot: () -> Rect?,
+    onTileClick: (Int, MuseAccount) -> Unit,
+    onEnterClick: (MuseAccount) -> Unit,
+    onReorder: (List<MuseAccount>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val columns = 3
+    val spacingPx = with(density) { 10.dp.toPx() }
+
+    var containerWidthPx by remember { mutableIntStateOf(0) }
+    // Perkiraan tinggi kartu sebelum terukur, lalu tinggi terbesar
+    // yang terukur dipakai sebagai tinggi sel agar baris rapi.
+    var cellHeightPx by remember {
+        mutableIntStateOf(with(density) { 96.dp.toPx() }.roundToInt())
+    }
+    var gridPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var suppressClickId by remember { mutableStateOf<String?>(null) }
+
+    val latestAccounts by rememberUpdatedState(accounts)
+    val latestOnReorder by rememberUpdatedState(onReorder)
+
+    val cellWidthPx = if (containerWidthPx > 0) {
+        (containerWidthPx - spacingPx * (columns - 1)) / columns
+    } else {
+        0f
+    }
+    val rows = (accounts.size + columns - 1) / columns
+    val gridHeightPx = if (rows == 0) {
+        0
+    } else {
+        (rows * cellHeightPx + (rows - 1) * spacingPx).roundToInt()
+    }
+
+    fun currentTargetIndex(): Int {
+        if (draggingId == null || cellWidthPx <= 0f) return dragStartIndex
+        val (slotX, slotY) = slotOffsetPx(
+            dragStartIndex, cellWidthPx, cellHeightPx.toFloat(),
+            spacingPx, columns
+        )
+        return dragTargetIndex(
+            centerX = slotX + dragOffset.x + cellWidthPx / 2f,
+            centerY = slotY + dragOffset.y + cellHeightPx / 2f,
+            cellWidth = cellWidthPx,
+            cellHeight = cellHeightPx.toFloat(),
+            spacing = spacingPx,
+            columns = columns,
+            itemCount = latestAccounts.size
+        )
+    }
+
+    val targetIndex = if (draggingId != null) {
+        currentTargetIndex()
+    } else {
+        dragStartIndex
+    }
+    val previewAccounts = if (draggingId != null) {
+        moveItemInList(accounts, dragStartIndex, targetIndex)
+    } else {
+        accounts
+    }
+    val previewIndexById = remember(previewAccounts) {
+        previewAccounts.withIndex().associate { it.value.id to it.index }
+    }
+
+    fun finishDrag(commit: Boolean) {
+        val draggedId = draggingId ?: return
+        val from = dragStartIndex
+        val to = currentTargetIndex()
+        // Pusat kartu saat dilepas: jauh di luar grid = batal.
+        val (slotX, slotY) = slotOffsetPx(
+            from, cellWidthPx, cellHeightPx.toFloat(), spacingPx, columns
+        )
+        val centerX = slotX + dragOffset.x + cellWidthPx / 2f
+        val centerY = slotY + dragOffset.y + cellHeightPx / 2f
+        val outside = centerX < -cellWidthPx ||
+            centerX > containerWidthPx + cellWidthPx ||
+            centerY < -cellHeightPx ||
+            centerY > gridHeightPx + cellHeightPx
+        draggingId = null
+        dragStartIndex = -1
+        dragOffset = Offset.Zero
+        // Long-press/lepas tidak boleh ikut memicu ketuk kartu.
+        suppressClickId = draggedId
+        scope.launch {
+            delay(350)
+            if (suppressClickId == draggedId) suppressClickId = null
+        }
+        if (commit && !outside && from >= 0 && to != from) {
+            latestOnReorder(moveItemInList(latestAccounts, from, to))
+        }
+    }
+
+    // Tombol/gestur kembali saat menyeret membatalkan drag.
+    BackHandler(enabled = draggingId != null) { finishDrag(commit = false) }
+
+    // Gulir otomatis saat jari dekat tepi atas/bawah halaman.
+    LaunchedEffect(draggingId) {
+        if (draggingId == null) return@LaunchedEffect
+        val edgePx = with(density) { 84.dp.toPx() }
+        while (draggingId != null) {
+            val bounds = pageBoundsInRoot()
+            if (bounds != null && dragStartIndex >= 0) {
+                val (_, slotY) = slotOffsetPx(
+                    dragStartIndex, cellWidthPx, cellHeightPx.toFloat(),
+                    spacingPx, columns
+                )
+                val pointerY = gridPositionInRoot.y + slotY +
+                    dragOffset.y + cellHeightPx / 2f
+                val delta = when {
+                    pointerY < bounds.top + edgePx -> -14f
+                    pointerY > bounds.bottom - edgePx -> 14f
+                    else -> 0f
+                }
+                if (delta != 0f) {
+                    val consumed = lazyListState.scrollBy(delta)
+                    if (consumed != 0f) {
+                        dragOffset = dragOffset.copy(
+                            y = dragOffset.y + consumed
+                        )
+                    }
+                }
+            }
+            delay(16)
+        }
+    }
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(with(density) { gridHeightPx.toDp() })
+            .onSizeChanged { containerWidthPx = it.width }
+            .onGloballyPositioned { gridPositionInRoot = it.positionInRoot() }
+    ) {
+        // Penanda slot tujuan saat menyeret.
+        if (draggingId != null && cellWidthPx > 0f) {
+            val (slotX, slotY) = slotOffsetPx(
+                targetIndex, cellWidthPx, cellHeightPx.toFloat(),
+                spacingPx, columns
+            )
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(slotX.roundToInt(), slotY.roundToInt())
+                    }
+                    .width(with(density) { cellWidthPx.toDp() })
+                    .height(with(density) { cellHeightPx.toDp() })
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(EditorialColors.Cobalt.copy(alpha = 0.10f))
+                    .border(
+                        1.5.dp,
+                        EditorialColors.Cobalt.copy(alpha = 0.45f),
+                        RoundedCornerShape(16.dp)
+                    )
+            )
+        }
+        accounts.forEachIndexed { index, account ->
+            key(account.id) {
+                val isDragging = account.id == draggingId
+                val previewIndex = previewIndexById[account.id] ?: index
+                val (slotX, slotY) = slotOffsetPx(
+                    if (isDragging) dragStartIndex else previewIndex,
+                    cellWidthPx, cellHeightPx.toFloat(), spacingPx, columns
+                )
+                val animatedOffset by animateIntOffsetAsState(
+                    targetValue = IntOffset(
+                        slotX.roundToInt(), slotY.roundToInt()
+                    ),
+                    animationSpec = tween(220),
+                    label = "mini_tile_slot"
+                )
+                Box(
+                    Modifier
+                        .offset {
+                            if (isDragging) {
+                                IntOffset(
+                                    (slotX + dragOffset.x).roundToInt(),
+                                    (slotY + dragOffset.y).roundToInt()
+                                )
+                            } else {
+                                animatedOffset
+                            }
+                        }
+                        .width(with(density) { cellWidthPx.toDp() })
+                        .zIndex(if (isDragging) 2f else 0f)
+                        .shadow(
+                            elevation = if (isDragging) 14.dp else 0.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            clip = false
+                        )
+                        .graphicsLayer {
+                            if (isDragging) {
+                                scaleX = 1.06f
+                                scaleY = 1.06f
+                            }
+                        }
+                        .onGloballyPositioned {
+                            if (it.size.height > cellHeightPx) {
+                                cellHeightPx = it.size.height
+                            }
+                        }
+                        .pointerInput(account.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val start = latestAccounts
+                                        .indexOfFirst { it.id == account.id }
+                                    if (start >= 0) {
+                                        draggingId = account.id
+                                        dragStartIndex = start
+                                        dragOffset = Offset.Zero
+                                        suppressClickId = account.id
+                                        haptic.performHapticFeedback(
+                                            HapticFeedbackType.LongPress
+                                        )
+                                    }
+                                },
+                                onDrag = { change, dragAmount ->
+                                    if (draggingId == account.id) {
+                                        change.consume()
+                                        dragOffset += dragAmount
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (draggingId == account.id) {
+                                        finishDrag(commit = true)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (draggingId == account.id) {
+                                        finishDrag(commit = false)
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    CompactMiniAccountTile(
+                        account = account,
+                        isFrontCard = account.id == frontAccountId,
+                        isWarmInRam = account.id in warmAccountIds,
+                        onTileClick = {
+                            if (suppressClickId == account.id) {
+                                suppressClickId = null
+                            } else {
+                                onTileClick(index, account)
+                            }
+                        },
+                        onEnterClick = {
+                            if (suppressClickId == account.id) {
+                                suppressClickId = null
+                            } else {
+                                onEnterClick(account)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
