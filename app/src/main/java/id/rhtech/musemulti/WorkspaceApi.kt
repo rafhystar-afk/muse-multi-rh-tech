@@ -52,7 +52,9 @@ data class TaskRecord(
     val detail: String,
     val ownerMemberId: String,
     val status: String,
-    val createdByMemberId: String
+    val createdByMemberId: String,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 
 data class StepRecord(
@@ -347,7 +349,9 @@ object WorkspaceApi {
                 detail = item.stringOrEmpty("detail"),
                 ownerMemberId = item.stringOrEmpty("owner_member_id"),
                 status = item.stringOrDefault("status", "antre"),
-                createdByMemberId = item.stringOrEmpty("created_by_member_id")
+                createdByMemberId = item.stringOrEmpty("created_by_member_id"),
+                createdAt = item.stringOrEmpty("created_at"),
+                updatedAt = item.stringOrEmpty("updated_at")
             )
         }
 

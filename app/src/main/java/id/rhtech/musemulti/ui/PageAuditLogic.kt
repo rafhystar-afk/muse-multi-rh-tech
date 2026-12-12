@@ -1,5 +1,6 @@
 package id.rhtech.musemulti.ui
 
+import id.rhtech.musemulti.StepRecord
 import id.rhtech.musemulti.TaskRecord
 import kotlin.math.roundToInt
 
@@ -119,3 +120,70 @@ internal fun taskEmptyKind(
 
 internal fun taskProgressFraction(doneSteps: Int, totalSteps: Int): Float =
     if (totalSteps <= 0) 0f else (doneSteps.coerceIn(0, totalSteps).toFloat() / totalSteps)
+
+/** v4.0.3: baris "sedang mengerjakan" pada kartu Tugas minimalis —
+ *  langkah belum tercentang pertama adalah aktivitas terkini agent.
+ *  Langkah dibuat/dicentang agent lewat backend; halaman hanya
+ *  menampilkan keadaan terakhir dari polling. */
+internal fun currentActivityText(status: String, steps: List<StepRecord>): String {
+    if (status == "selesai") return "Selesai"
+    if (steps.isEmpty()) {
+        return if (status == "antre") "Menunggu dimulai" else "Belum ada langkah"
+    }
+    val next = steps.sortedBy { it.sortOrder }.firstOrNull { !it.isDone }
+        ?: return "Semua langkah selesai"
+    return if (status == "antre") {
+        "Menunggu dimulai"
+    } else {
+        "Sedang: " + next.label.trim()
+    }
+}
+
+/** Label progres ringkas kartu Tugas: "2/2 langkah • 100%". */
+internal fun taskProgressLabel(doneSteps: Int, totalSteps: Int): String {
+    if (totalSteps <= 0) return "Belum ada langkah"
+    val done = doneSteps.coerceIn(0, totalSteps)
+    val percent = (taskProgressFraction(done, totalSteps) * 100).toInt()
+    return "$done/$totalSteps langkah \u2022 $percent%"
+}
+
+/** Parse ISO-8601 backend (updated_at) ke epoch ms; null bila kosong/
+ *  tidak terbaca — UI menyembunyikan waktu, tidak mengarang. */
+internal fun parseIsoToMs(iso: String): Long? {
+    val value = iso.trim()
+    if (value.isEmpty()) return null
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    )
+    for (pattern in patterns) {
+        try {
+            val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+            if (pattern.endsWith("'Z'")) {
+                format.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            return format.parse(value)?.time
+        } catch (_: Exception) {
+            // Coba pola berikutnya.
+        }
+    }
+    return null
+}
+
+/** "diperbarui 5 mnt lalu" dari updated_at tugas; kosong bila tidak
+ *  ada waktu yang bisa dipercaya. nowMs disuntikkan agar teruji dan
+ *  UI dapat menyegarkannya berkala tanpa polling baru. */
+internal fun relativeUpdatedText(updatedAtIso: String, nowMs: Long): String {
+    val updatedMs = parseIsoToMs(updatedAtIso) ?: return ""
+    val ageMs = nowMs - updatedMs
+    if (ageMs < 0) return "diperbarui baru saja"
+    val minutes = ageMs / 60_000L
+    return when {
+        minutes < 1 -> "diperbarui baru saja"
+        minutes < 60 -> "diperbarui $minutes mnt lalu"
+        minutes < 60 * 24 -> "diperbarui ${minutes / 60} jam lalu"
+        else -> "diperbarui ${minutes / (60 * 24)} hari lalu"
+    }
+}

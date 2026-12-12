@@ -31,9 +31,12 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
   "Notifikasi Ruang Kerja" di Pengaturan. Tanpa layanan push, deteksi
   memakai pemeriksaan berkala, jadi notifikasi dapat terlambat beberapa
   menit saat aplikasi tertutup (paling cepat tiap 15 menit).
-- **Tugas & langkah** — daftar tugas tim dengan langkah-langkah per item,
-  progres yang terlihat langsung, status berjalan/antre/selesai, dan
-  penanggung jawab tiap tugas.
+- **Tugas & langkah** — kartu tugas ringkas dan minimalis: avatar +
+  nama penanggung jawab, status, waktu diperbarui, baris "Sedang: …"
+  yang menunjukkan langkah yang sedang dikerjakan agent, dan progres
+  langkah. Langkah dibuat dan dicentang agent saat bekerja; halaman
+  menyegarkan dirinya otomatis. Daftar langkah terlipat rapi dan bisa
+  dibuka bila perlu.
 - **Berbagi berkas Google Drive** — lampirkan berkas dari ponsel, terunggah
   langsung ke folder Drive bersama tim, lalu muncul sebagai kartu berkas
   di chat yang bisa dibuka/diunduh semua peserta.
@@ -58,7 +61,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.2
+- **Versi saat ini:** v4.0.3
 
 ## Penyiapan Ruang Kerja
 

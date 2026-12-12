@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,6 +63,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
@@ -73,6 +76,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -91,6 +95,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +115,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -130,6 +137,9 @@ import com.google.android.gms.common.api.Scope
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.MuseAccount
 import id.rhtech.musemulti.ui.TaskEmptyKind
+import id.rhtech.musemulti.ui.currentActivityText
+import id.rhtech.musemulti.ui.relativeUpdatedText
+import id.rhtech.musemulti.ui.taskProgressLabel
 import id.rhtech.musemulti.ui.sortedTasksForDisplay
 import id.rhtech.musemulti.ui.taskCounts
 import id.rhtech.musemulti.ui.taskEmptyKind
@@ -2399,6 +2409,8 @@ fun TasksScreen(
     var savingTask by remember { mutableStateOf(false) }
     var createError by remember { mutableStateOf<String?>(null) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
+    var menuTaskId by remember { mutableStateOf<Long?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var lastSyncText by remember { mutableStateOf<String?>(null) }
     var busyAction by remember { mutableStateOf<String?>(null) }
     var taskPendingDelete by remember { mutableStateOf<TaskRecord?>(null) }
@@ -2478,8 +2490,17 @@ fun TasksScreen(
     LaunchedEffect(config, token) {
         refresh(showLoading = true)
         while (true) {
-            delay(15_000L)
+            delay(10_000L)
             refresh()
+        }
+    }
+
+    // v4.0.3: label "diperbarui … lalu" menyegar sendiri tiap 30
+    // detik tanpa polling backend tambahan.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
         }
     }
 
@@ -2487,6 +2508,9 @@ fun TasksScreen(
     val shown = tasks.filter { filter == "semua" || it.status == filter }
     val emptyKind = taskEmptyKind(tasks.size, shown.size, error != null)
 
+    // v4.0.3: halaman Tugas minimalis — kartu ringkas, identitas
+    // penanggung jawab + aktivitas terkini terlihat sekilas, langkah
+    // terlipat, hapus di menu overflow (tanpa ikon merah besar).
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         PageTitle(
             dark,
@@ -2495,48 +2519,78 @@ fun TasksScreen(
                 loading && tasks.isEmpty() -> "Memuat tugas dari Ruang Kerja…"
                 counts.total == 0 -> "Belum ada tugas di Ruang Kerja"
                 else -> "${counts.berjalan} berjalan • ${counts.antre} antre • ${counts.selesai} selesai"
-            } + (lastSyncText?.let { " • sync $it" } ?: "")
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(
-                listOf(
-                    "semua" to "Semua (${counts.total})",
-                    "antre" to "Antre (${counts.antre})",
-                    "berjalan" to "Berjalan (${counts.berjalan})",
-                    "selesai" to "Selesai (${counts.selesai})"
-                )
-            ) { (value, label) ->
-                FilterChip(
-                    selected = filter == value,
-                    onClick = { filter = value },
-                    label = { Text(label) }
-                )
-            }
-            item(key = "refresh_tasks") {
-                FilterChip(
-                    selected = false,
-                    enabled = !loading,
+            } + (lastSyncText?.let { " • sync $it" } ?: ""),
+            actions = {
+                IconButton(
                     onClick = { refresh(showLoading = tasks.isEmpty()) },
-                    label = { Text("Muat ulang") }
-                )
+                    enabled = !loading,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = "Muat ulang tugas",
+                        tint = colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.navy,
+                    contentColor = Color.White,
+                    modifier = Modifier.clickable {
+                        createError = null
+                        creating = true
+                    }
+                ) {
+                    Text(
+                        "+ Tugas",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        )
+        // Chip filter selebar layar: empat pil sama lebar, tidak ada
+        // yang terpotong di kanan seperti LazyRow lama.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "semua" to "Semua ${counts.total}",
+                "antre" to "Antre ${counts.antre}",
+                "berjalan" to "Berjalan ${counts.berjalan}",
+                "selesai" to "Selesai ${counts.selesai}"
+            ).forEach { (value, label) ->
+                val selected = filter == value
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) colors.navy else colors.card,
+                    contentColor = if (selected) Color.White else colors.muted,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { filter = value }
+                ) {
+                    Text(
+                        label,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 7.dp)
+                    )
+                }
             }
         }
 
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 112.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 128.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "create_task") {
-                NavyButton(dark, "+ Buat tugas") {
-                    createError = null
-                    creating = true
-                }
-            }
-
             error?.let { message ->
                 item(key = "tasks_error") {
                     NovuCard(dark, fill = colors.softRed) {
@@ -2548,7 +2602,8 @@ fun TasksScreen(
                                     "Pembaruan tugas gagal"
                                 },
                                 color = colors.red,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
                             )
                             Text(message, color = colors.red, fontSize = 13.sp)
                             if (tasks.isNotEmpty()) {
@@ -2578,7 +2633,8 @@ fun TasksScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Text(
                                     "Memuat tugas dan langkah dari backend…",
-                                    color = colors.muted
+                                    color = colors.muted,
+                                    fontSize = 13.sp
                                 )
                             }
                         }
@@ -2604,14 +2660,15 @@ fun TasksScreen(
                                     },
                                     color = colors.ink,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 17.sp
+                                    fontSize = 16.sp
                                 )
                                 Text(
                                     when (emptyKind) {
                                         TaskEmptyKind.BACKEND_EMPTY ->
                                             "Backend Ruang Kerja saat ini memang kosong. " +
-                                                "Buat tugas pertama, pilih penanggung jawab, " +
-                                                "lalu tambahkan langkah-langkahnya."
+                                                "Buat tugas pertama dan pilih penanggung " +
+                                                "jawabnya; langkah-langkahnya akan dibuat " +
+                                                "dan dicentang agent saat mengerjakan."
                                         TaskEmptyKind.FILTER_EMPTY ->
                                             "Ada ${tasks.size} tugas di Ruang Kerja, tetapi " +
                                                 "tidak ada yang berstatus " +
@@ -2651,172 +2708,343 @@ fun TasksScreen(
                 else -> {
                     items(shown, key = { it.id }) { task ->
                         val owner = members.firstOrNull { it.id == task.ownerMemberId }
+                        val ownerName = owner?.displayName ?: task.ownerMemberId
                         val steps = stepsByTask[task.id].orEmpty()
+                            .sortedBy { it.sortOrder }
                         val doneSteps = steps.count { it.isDone }
-                        NovuCard(dark) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Column(Modifier.weight(1f)) {
+                        val expanded = expandedId == task.id
+                        val statusLabel = task.status.replaceFirstChar {
+                            it.titlecase(Locale.ROOT)
+                        }
+                        val statusColor = when (task.status) {
+                            "selesai" -> colors.green
+                            "berjalan" -> colors.navy
+                            else -> colors.amber
+                        }
+                        val updatedText = relativeUpdatedText(task.updatedAt, nowMs)
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.card,
+                            contentColor = colors.ink,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                Modifier
+                                    .animateContentSize()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box {
+                                        AvatarBadge(
+                                            ownerName.take(1).uppercase(),
+                                            parseHexColor(owner?.colorHex ?: "", colors.navy),
+                                            38
+                                        )
+                                        if (owner != null &&
+                                            WorkspaceApi.isRecentlyActive(
+                                                owner.lastActiveAt, withinMinutes = 5L
+                                            )
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .size(11.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.green)
+                                                    .border(2.dp, colors.card, CircleShape)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
                                         Text(
                                             task.title,
                                             color = colors.ink,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        if (task.detail.isNotBlank()) {
-                                            Text(
-                                                task.detail,
-                                                color = colors.muted,
-                                                fontSize = 13.sp
-                                            )
-                                        }
                                         Text(
-                                            "Penanggung jawab: " +
-                                                (owner?.displayName ?: task.ownerMemberId),
+                                            listOf(
+                                                ownerName,
+                                                statusLabel,
+                                                updatedText
+                                            ).filter { it.isNotBlank() }
+                                                .joinToString(" • "),
                                             color = colors.muted,
-                                            fontSize = 12.sp
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Pill(
                                         dark,
-                                        task.status.replaceFirstChar {
-                                            it.titlecase(Locale.ROOT)
-                                        },
+                                        statusLabel,
                                         fill = when (task.status) {
                                             "selesai" -> colors.softGreen
                                             "berjalan" -> colors.lightBlue
                                             else -> colors.softAmber
                                         },
-                                        ink = when (task.status) {
-                                            "selesai" -> colors.green
-                                            "berjalan" -> colors.navy
-                                            else -> colors.amber
+                                        ink = statusColor
+                                    )
+                                    Box {
+                                        IconButton(
+                                            onClick = { menuTaskId = task.id },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.MoreVert,
+                                                contentDescription = "Menu tugas",
+                                                tint = colors.muted,
+                                                modifier = Modifier.size(19.dp)
+                                            )
                                         }
-                                    )
-                                }
-
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            if (steps.isEmpty()) {
-                                                "Belum ada langkah"
-                                            } else {
-                                                "Langkah $doneSteps/${steps.size} selesai"
-                                            },
-                                            color = colors.muted,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            "${(taskProgressFraction(doneSteps, steps.size) * 100).toInt()}%",
-                                            color = colors.navy,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = {
-                                            taskProgressFraction(doneSteps, steps.size)
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = colors.navy,
-                                        trackColor = colors.lightBlue
-                                    )
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("antre", "berjalan", "selesai").forEach { status ->
-                                        FilterChip(
-                                            selected = task.status == status,
-                                            enabled = busyAction == null,
-                                            onClick = {
-                                                runAction("status-${task.id}") {
-                                                    WorkspaceApi.updateTask(
-                                                        config, token, task.id, status
+                                        DropdownMenu(
+                                            expanded = menuTaskId == task.id,
+                                            onDismissRequest = { menuTaskId = null }
+                                        ) {
+                                            listOf("antre", "berjalan", "selesai")
+                                                .forEach { status ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                "Tandai " + status
+                                                                    .replaceFirstChar {
+                                                                        it.titlecase(Locale.ROOT)
+                                                                    },
+                                                                fontSize = 13.sp
+                                                            )
+                                                        },
+                                                        leadingIcon = if (task.status == status) {
+                                                            {
+                                                                Icon(
+                                                                    Icons.Filled.Check,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                            }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        enabled = busyAction == null &&
+                                                            task.status != status,
+                                                        onClick = {
+                                                            menuTaskId = null
+                                                            runAction("status-${task.id}") {
+                                                                WorkspaceApi.updateTask(
+                                                                    config, token, task.id, status
+                                                                )
+                                                            }
+                                                        }
                                                     )
                                                 }
-                                            },
-                                            label = {
-                                                Text(
-                                                    status.replaceFirstChar {
-                                                        it.titlecase(Locale.ROOT)
-                                                    }
-                                                )
-                                            }
-                                        )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        "Hapus tugas",
+                                                        color = colors.red,
+                                                        fontSize = 13.sp
+                                                    )
+                                                },
+                                                enabled = busyAction == null,
+                                                onClick = {
+                                                    menuTaskId = null
+                                                    taskPendingDelete = task
+                                                }
+                                            )
+                                        }
                                     }
                                 }
+
+                                if (task.detail.isNotBlank()) {
+                                    Text(
+                                        task.detail,
+                                        color = colors.muted,
+                                        fontSize = 12.5.sp,
+                                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // Siapa mengerjakan apa: aktivitas terkini
+                                // dari langkah belum tercentang pertama.
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor)
+                                    )
+                                    Text(
+                                        currentActivityText(task.status, steps),
+                                        color = colors.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(colors.lightBlue)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth(
+                                                    taskProgressFraction(doneSteps, steps.size)
+                                                )
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(colors.navy)
+                                        )
+                                    }
+                                    Text(
+                                        taskProgressLabel(doneSteps, steps.size),
+                                        color = colors.muted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(
                                         onClick = {
-                                            expandedId = if (expandedId == task.id) {
-                                                null
-                                            } else {
-                                                task.id
-                                            }
-                                        }
+                                            expandedId = if (expanded) null else task.id
+                                        },
+                                        contentPadding = PaddingValues(
+                                            horizontal = 4.dp, vertical = 2.dp
+                                        )
                                     ) {
+                                        Text(
+                                            if (steps.isEmpty()) {
+                                                "Langkah"
+                                            } else {
+                                                "Langkah $doneSteps/${steps.size}"
+                                            },
+                                            fontSize = 13.sp
+                                        )
                                         Icon(
-                                            if (expandedId == task.id) {
+                                            if (expanded) {
                                                 Icons.Filled.ExpandLess
                                             } else {
                                                 Icons.Filled.ExpandMore
                                             },
-                                            contentDescription = null
-                                        )
-                                        Text("Langkah")
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    IconButton(
-                                        enabled = busyAction == null,
-                                        onClick = { taskPendingDelete = task }
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Delete,
-                                            contentDescription = "Hapus tugas",
-                                            tint = colors.red
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-                                if (expandedId == task.id) {
+
+                                if (expanded) {
                                     if (steps.isEmpty()) {
                                         Text(
-                                            "Belum ada langkah. Tambahkan langkah pertama di bawah.",
+                                            "Belum ada langkah. Agent akan membuatnya " +
+                                                "saat mulai mengerjakan, atau tambahkan " +
+                                                "manual di bawah.",
                                             color = colors.muted,
-                                            fontSize = 13.sp
+                                            fontSize = 12.5.sp
                                         )
                                     }
                                     steps.forEach { step ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(
-                                                checked = step.isDone,
-                                                enabled = busyAction == null,
-                                                onCheckedChange = { checked ->
-                                                    runAction("step-${step.stepId}") {
-                                                        WorkspaceApi.toggleStep(
-                                                            config, token, step.stepId, checked
-                                                        )
-                                                    }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                            modifier = Modifier.padding(vertical = 2.dp)
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (step.isDone) {
+                                                            colors.navy
+                                                        } else {
+                                                            Color.Transparent
+                                                        }
+                                                    )
+                                                    .border(
+                                                        1.5.dp,
+                                                        if (step.isDone) {
+                                                            colors.navy
+                                                        } else {
+                                                            colors.muted
+                                                        },
+                                                        CircleShape
+                                                    )
+                                                    .clickable(enabled = busyAction == null) {
+                                                        runAction("step-${step.stepId}") {
+                                                            WorkspaceApi.toggleStep(
+                                                                config, token, step.stepId,
+                                                                !step.isDone
+                                                            )
+                                                        }
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (step.isDone) {
+                                                    Icon(
+                                                        Icons.Filled.Check,
+                                                        contentDescription = "Selesai",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
                                                 }
-                                            )
+                                            }
                                             Text(
                                                 step.label,
-                                                color = if (step.isDone) colors.muted else colors.ink,
+                                                color = if (step.isDone) {
+                                                    colors.muted
+                                                } else {
+                                                    colors.ink
+                                                },
+                                                fontSize = 13.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textDecoration = if (step.isDone) {
+                                                    TextDecoration.LineThrough
+                                                } else {
+                                                    null
+                                                },
                                                 modifier = Modifier.weight(1f)
                                             )
                                             IconButton(
                                                 enabled = busyAction == null,
-                                                onClick = { stepPendingDelete = step }
+                                                onClick = { stepPendingDelete = step },
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Filled.Close,
                                                     contentDescription = "Hapus langkah",
-                                                    tint = colors.red
+                                                    tint = colors.muted,
+                                                    modifier = Modifier.size(15.dp)
                                                 )
                                             }
                                         }
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         Box(Modifier.weight(1f)) {
                                             TextFieldBox(
                                                 dark,
@@ -2825,7 +3053,6 @@ fun TasksScreen(
                                                 "Langkah baru"
                                             )
                                         }
-                                        Spacer(Modifier.width(8.dp))
                                         Surface(
                                             shape = CircleShape,
                                             color = if (
@@ -2837,7 +3064,7 @@ fun TasksScreen(
                                                 colors.muted
                                             },
                                             modifier = Modifier
-                                                .size(48.dp)
+                                                .size(42.dp)
                                                 .clickable(
                                                     enabled = busyAction == null &&
                                                         stepDrafts[task.id]
@@ -2857,7 +3084,8 @@ fun TasksScreen(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     Icons.Filled.Add,
-                                                    contentDescription = "Tambah langkah"
+                                                    contentDescription = "Tambah langkah",
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }

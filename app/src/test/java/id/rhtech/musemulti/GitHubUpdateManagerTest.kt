@@ -80,6 +80,15 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v4.0.1", "4.0.2"))
     }
 
+    // (i) v4.0.3 (Tugas minimalis) lebih baru dari v4.0.2;
+    // terpasang 4.0.3 tidak ditawari update hantu.
+    @Test
+    fun v403IsNewerThanV402() {
+        assertTrue(isUpdateAvailable("v4.0.3", "4.0.2"))
+        assertFalse(isUpdateAvailable("v4.0.3", "4.0.3"))
+        assertFalse(isUpdateAvailable("v4.0.2", "4.0.3"))
+    }
+
     @Test
     fun normalizeTagVersionKeepsAlphaSuffix() {
         assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))
