@@ -634,7 +634,10 @@ fun WorkspaceScreen(
     // Gerigi kecil "Pengaturan Ruang Kerja" (v3.0.0-alpha.11): membuka
     // halaman persiapan Ruang Kerja; terlihat juga saat belum
     // terkonfigurasi (justru untuk persiapan).
-    onOpenWorkspaceSettings: () -> Unit
+    onOpenWorkspaceSettings: () -> Unit,
+    // v4.0.2: naik setiap ketuk notifikasi keputusan — membuka panel
+    // lonceng "Menunggu keputusan" begitu layar ini tampil.
+    openDecisionsSignal: Int = 0
 ) {
     val token = remember(config) { store.deviceToken() }
     if (!config.ready || token.isNullOrBlank()) {
@@ -683,6 +686,9 @@ fun WorkspaceScreen(
     var showMembers by remember { mutableStateOf(false) }
     var sectionsExpanded by remember { mutableStateOf(false) }
     var showDecisions by remember { mutableStateOf(false) }
+    LaunchedEffect(openDecisionsSignal) {
+        if (openDecisionsSignal > 0) showDecisions = true
+    }
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }

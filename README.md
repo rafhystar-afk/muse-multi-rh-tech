@@ -24,6 +24,13 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
 - **Persetujuan & pilihan** — agent mengajukan permintaan persetujuan atau
   dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
   pengingat di header Ruang Kerja.
+- **Notifikasi bilah status** — pesan Ruang Kerja baru dari agent serta
+  persetujuan/pilihan yang menunggu keputusan muncul sebagai notifikasi
+  di bilah notifikasi HP; ketuk untuk membuka Ruang Kerja (notifikasi
+  keputusan sekalian membuka panel lonceng). Bisa dimatikan lewat toggle
+  "Notifikasi Ruang Kerja" di Pengaturan. Tanpa layanan push, deteksi
+  memakai pemeriksaan berkala, jadi notifikasi dapat terlambat beberapa
+  menit saat aplikasi tertutup (paling cepat tiap 15 menit).
 - **Tugas & langkah** — daftar tugas tim dengan langkah-langkah per item,
   progres yang terlihat langsung, status berjalan/antre/selesai, dan
   penanggung jawab tiap tugas.
@@ -51,7 +58,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.1
+- **Versi saat ini:** v4.0.2
 
 ## Penyiapan Ruang Kerja
 

@@ -179,7 +179,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "4.0.1",
+    installedVersion: String = "4.0.2",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -213,6 +213,11 @@ fun AccountSwitcherScreen(
     // alpha.17: urutan kartu Beranda hasil drag-and-drop; daftar
     // akun disusun ulang dan disimpan (accounts_json).
     onReorderAccounts: (List<MuseAccount>) -> Unit = {},
+    // v4.0.2: toggle notifikasi bilah status Ruang Kerja (Pengaturan)
+    // dan sinyal ketuk notifikasi keputusan -> panel lonceng keputusan.
+    workspaceNotificationsEnabled: Boolean = true,
+    onToggleWorkspaceNotifications: (Boolean) -> Unit = {},
+    openDecisionsSignal: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var inspectingAccountId by remember { mutableStateOf<String?>(null) }
@@ -338,6 +343,8 @@ fun AccountSwitcherScreen(
                         onOpenUpdateDialog = onOpenUpdateDialog,
                         onToggleCardSound = onToggleCardSound,
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
+                        workspaceNotificationsEnabled = workspaceNotificationsEnabled,
+                        onToggleWorkspaceNotifications = onToggleWorkspaceNotifications,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
                         // Seksi "Ruang Kerja" di Pengaturan (alpha.10; alpha.11:
                         // tombol utama membuka hub Pengaturan Ruang Kerja).
@@ -362,7 +369,8 @@ fun AccountSwitcherScreen(
                                 onOpenAccount = onOpenWorkspaceAccount,
                                 // Gerigi kecil di header Ruang Kerja
                                 // (alpha.11) -> hub Pengaturan Ruang Kerja.
-                                onOpenWorkspaceSettings = { showWorkspaceSettings = true }
+                                onOpenWorkspaceSettings = { showWorkspaceSettings = true },
+                                openDecisionsSignal = openDecisionsSignal
                             )
                         }
                     }

@@ -21,8 +21,8 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 40001
-        versionName = "4.0.1"
+        versionCode = 40002
+        versionName = "4.0.2"
     }
 
     signingConfigs {
@@ -85,6 +85,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    // v4.0.2: pemeriksaan berkala notifikasi Ruang Kerja saat aplikasi
+    // tertutup (WorkManager, minimum 15 menit).
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     // Google Identity Services: AuthorizationClient untuk izin Drive (alpha.15)
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 

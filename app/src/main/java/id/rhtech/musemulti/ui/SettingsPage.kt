@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +64,9 @@ fun SettingsPage(
     onOpenUpdateDialog: () -> Unit,
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
+    // v4.0.2: notifikasi bilah status Ruang Kerja + keputusan.
+    workspaceNotificationsEnabled: Boolean = true,
+    onToggleWorkspaceNotifications: (Boolean) -> Unit = {},
     onCloseAllWarmTabs: () -> Unit,
     // Seksi "Ruang Kerja" (alpha.10; alpha.11): tombol utama membuka hub
     // "Pengaturan Ruang Kerja" (status + Profil Owner + Peserta + Drive +
@@ -364,9 +368,22 @@ fun SettingsPage(
                         SettingsToggleRow(
                             icon = Icons.Rounded.MarkChatUnread,
                             title = "Pantau Pesan Latar Belakang",
-                            subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
+                            subtitle = "Tab akun tetap aktif di latar belakang untuk badge pesan di dalam aplikasi",
                             checked = backgroundMonitorEnabled,
                             onCheckedChange = onToggleBackgroundMonitor
+                        )
+
+                        HorizontalDivider(
+                            color = MuseColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Notifikasi Ruang Kerja",
+                            subtitle = "Pesan agent serta persetujuan/pilihan yang menunggu muncul di bilah notifikasi HP",
+                            checked = workspaceNotificationsEnabled,
+                            onCheckedChange = onToggleWorkspaceNotifications
                         )
                     }
                 }

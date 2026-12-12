@@ -18,6 +18,10 @@ import java.io.File
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
     const val EXTRA_OPEN_DOWNLOADS = "extra_open_downloads"
+    // v4.0.2: ketuk notifikasi Ruang Kerja membuka tab Ruang Kerja;
+    // notifikasi keputusan sekalian membuka panel lonceng keputusan.
+    const val EXTRA_OPEN_WORKSPACE = "extra_open_workspace"
+    const val EXTRA_OPEN_DECISIONS = "extra_open_decisions"
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_DOWNLOADS = "unduhan"
@@ -31,7 +35,7 @@ object MuseNotificationHelper {
             "Pesan Masuk Muse",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Notifikasi balasan atau pesan baru dari akun Muse AI"
+            description = "Notifikasi pesan baru Ruang Kerja dan balasan akun Muse AI"
         }
 
         val approvalChannel = NotificationChannel(
@@ -39,7 +43,7 @@ object MuseNotificationHelper {
             "Persetujuan Muse",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Notifikasi permintaan persetujuan (Approvals) yang menunggu tindakan"
+            description = "Notifikasi persetujuan dan pilihan Ruang Kerja yang menunggu keputusan Anda"
         }
 
         // alpha.16: unduhan blob dari muse.ai selesai/gagal.
@@ -112,6 +116,108 @@ object MuseNotificationHelper {
                 .notify(("appr_$accountId").hashCode(), notification)
         }
     }
+
+    /**
+     * v4.0.2: ringkasan pesan Ruang Kerja baru (satu notifikasi untuk
+     * banyak pesan). Ketuk membuka tab Ruang Kerja. Id notifikasi tetap
+     * agar ringkasan berikutnya menggantikan yang lama, bukan menumpuk.
+     */
+    fun showWorkspaceMessages(context: Context, batch: WorkspaceMessageBatch) {
+        if (batch.count <= 0 || !canPostNotifications(context)) return
+        ensureChannels(context)
+        val title = if (batch.count == 1) {
+            "Ruang Kerja • ${batch.latestSenderName}"
+        } else {
+            "Ruang Kerja • ${batch.count} pesan baru"
+        }
+        val text = if (batch.count == 1) {
+            batch.latestPreview
+        } else {
+            "${batch.latestSenderName}: ${batch.latestPreview}"
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.drawable.ic_notif_muse)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setNumber(batch.count)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(
+                buildWorkspacePendingIntent(context, openDecisions = false)
+            )
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(NOTIFICATION_ID_WORKSPACE_MESSAGES, notification)
+        }
+    }
+
+    /**
+     * v4.0.2: persetujuan/pilihan baru yang menunggu keputusan Owner.
+     * Ketuk membuka tab Ruang Kerja sekaligus panel lonceng keputusan.
+     */
+    fun showWorkspaceDecisions(
+        context: Context,
+        newApprovalCount: Int,
+        newChoiceCount: Int,
+        pendingDecisionCount: Int
+    ) {
+        if ((newApprovalCount <= 0 && newChoiceCount <= 0) ||
+            !canPostNotifications(context)
+        ) return
+        ensureChannels(context)
+        val parts = mutableListOf<String>()
+        if (newApprovalCount > 0) parts += "$newApprovalCount persetujuan"
+        if (newChoiceCount > 0) parts += "$newChoiceCount pilihan"
+        val text = "${parts.joinToString(" dan ")} menunggu keputusan Anda" +
+            if (pendingDecisionCount > newApprovalCount + newChoiceCount) {
+                " (total $pendingDecisionCount menunggu)"
+            } else {
+                ""
+            }
+        val notification = NotificationCompat.Builder(context, CHANNEL_APPROVALS)
+            .setSmallIcon(R.drawable.ic_notif_muse)
+            .setContentTitle("Ruang Kerja • Keputusan dibutuhkan")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setNumber(pendingDecisionCount)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(
+                buildWorkspacePendingIntent(context, openDecisions = true)
+            )
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(NOTIFICATION_ID_WORKSPACE_DECISIONS, notification)
+        }
+    }
+
+    private fun buildWorkspacePendingIntent(
+        context: Context,
+        openDecisions: Boolean
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_WORKSPACE, true)
+            putExtra(EXTRA_OPEN_DECISIONS, openDecisions)
+        }
+        return PendingIntent.getActivity(
+            context,
+            if (openDecisions) REQUEST_CODE_DECISIONS else REQUEST_CODE_MESSAGES,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private const val NOTIFICATION_ID_WORKSPACE_MESSAGES = 4102
+    private const val NOTIFICATION_ID_WORKSPACE_DECISIONS = 4103
+    private const val REQUEST_CODE_MESSAGES = 4102
+    private const val REQUEST_CODE_DECISIONS = 4103
 
     /**
      * alpha.16: notifikasi unduhan blob selesai/gagal. Ketuk membuka

@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("4.0.1")
+    private var installedVersion by mutableStateOf("4.0.2")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -170,6 +170,10 @@ class MainActivity : ComponentActivity() {
     private var downloadedApkFile by mutableStateOf<File?>(null)
     private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
+    // v4.0.2: notifikasi bilah status Ruang Kerja + persetujuan/pilihan.
+    private var workspaceNotificationsEnabled by mutableStateOf(true)
+    private var isForeground = false
+    private var openDecisionsSignal by mutableIntStateOf(0)
 
     // --- Halaman tim (alpha.10): Ruang Kerja + Tugas diaktifkan kembali
     // dari kode dorman (TeamStore/TeamScreens/WorkspaceApi, port alpha.6).
@@ -208,9 +212,35 @@ class MainActivity : ComponentActivity() {
         val appPrefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
         cardSoundEnabled = appPrefs.getBoolean("card_sound_enabled", true)
         backgroundMonitorEnabled = appPrefs.getBoolean("bg_monitor_enabled", true)
+        workspaceNotificationsEnabled = WorkspaceNotifier.isEnabled(this)
         CardSoundEffects.enabled = cardSoundEnabled
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
+        // v4.0.2: pemeriksaan notifikasi Ruang Kerja. WorkManager untuk
+        // saat aplikasi tertutup (>= 15 menit), polling ringan di bawah
+        // untuk selagi proses aplikasi hidup. Pemeriksaan pertama hanya
+        // menginisialisasi watermark (tanpa notifikasi riwayat lama).
+        if (workspaceNotificationsEnabled) {
+            WorkspaceNotifier.schedule(this)
+        } else {
+            WorkspaceNotifier.cancel(this)
+        }
+        lifecycleScope.launch {
+            while (true) {
+                if (workspaceNotificationsEnabled) {
+                    val viewingWorkspace = isForeground &&
+                        activeAccountId == null &&
+                        selectedHomeTab == HomeTab.WORKSPACE
+                    runCatching {
+                        WorkspaceNotifier.check(
+                            this@MainActivity,
+                            viewingWorkspace = viewingWorkspace
+                        )
+                    }
+                }
+                delay(10_000L)
+            }
+        }
         handleNotificationIntent(intent)
         checkForAppUpdate(manual = false)
 
@@ -363,7 +393,13 @@ class MainActivity : ComponentActivity() {
                         },
                         pendingCreateTask = pendingCreateTask,
                         onPendingCreateConsumed = { pendingCreateTask = false },
-                        openDownloadsSignal = openDownloadsSignal
+                        openDownloadsSignal = openDownloadsSignal,
+                        workspaceNotificationsEnabled = workspaceNotificationsEnabled,
+                        onToggleWorkspaceNotifications = { enabled ->
+                            workspaceNotificationsEnabled = enabled
+                            WorkspaceNotifier.setEnabled(this, enabled)
+                        },
+                        openDecisionsSignal = openDecisionsSignal
                     )
 
                     if (showAddSheet) {
@@ -503,6 +539,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         val currentId = activeAccountId
         webViewManager.resumeAllWarmWebViews()
         if (currentId != null) {
@@ -516,6 +553,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        isForeground = false
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         webViewManager.pauseAllWebViews()
@@ -836,6 +874,19 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(MuseNotificationHelper.EXTRA_OPEN_DOWNLOADS, false) == true) {
             activeAccountId = null
             openDownloadsSignal++
+            return
+        }
+        // v4.0.2: ketuk notifikasi Ruang Kerja membuka tab Ruang Kerja;
+        // notifikasi keputusan sekalian membuka panel lonceng keputusan.
+        if (intent?.getBooleanExtra(MuseNotificationHelper.EXTRA_OPEN_WORKSPACE, false) == true) {
+            activeAccountId = null
+            selectedHomeTab = HomeTab.WORKSPACE
+            if (intent.getBooleanExtra(
+                    MuseNotificationHelper.EXTRA_OPEN_DECISIONS, false
+                )
+            ) {
+                openDecisionsSignal++
+            }
             return
         }
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
