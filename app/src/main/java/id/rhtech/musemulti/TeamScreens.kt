@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -105,8 +104,9 @@ import java.util.Locale
  * Yang dipertahankan tanpa perubahan perilaku: Ruang Kerja (chat +
  * strip Persetujuan/Pilihan lipat + kartu file Drive + ketuk avatar
  * anggota -> muse.ai + @mention tahan lama), Tugas + langkah,
- * Profil Owner (setup SQL-only, registrasi perangkat, mode kompatibel,
- * Drive, paket agent), Peserta (paket otomatis + Putar token), dan
+ * Pengaturan Ruang Kerja (Profil Owner inline, setup SQL-only,
+ * registrasi perangkat, Drive, paket agent), Peserta (paket otomatis
+ * + Putar token), dan
  * detail agent (SATU tombol navy "Buka").
  */
 
@@ -301,8 +301,8 @@ private fun openUrl(context: android.content.Context, url: String) {
 }
 
 /** Bangun SQL penyiapan dari aset + hash rahasia bootstrap (SATU
- *  implementasi, dipakai Profil Owner dan Pengaturan Ruang Kerja —
- *  v3.0.0-alpha.11). Null bila rahasia tidak dapat dibuat. */
+ *  implementasi, dipakai Pengaturan Ruang Kerja). Null bila rahasia
+ *  tidak dapat dibuat. */
 private fun buildSetupSql(context: android.content.Context, store: TeamStore): String? {
     val secret = store.bootstrapSecret(create = true) ?: return null
     return context.assets.open("supabase_setup.sql")
@@ -333,7 +333,7 @@ private fun agentPacket(
       Keempat parameter p_file_* opsional: isi semuanya untuk mengirim kartu
       berkas Drive; p_file_url harus tautan https:// ke berkas di folder
       Drive bersama. Tanpa parameter file, pesan terkirim sebagai teks biasa.
-    Folder Drive bersama: ${config.driveFolderUrl.ifBlank { "(belum diisi di Profil Owner)" }}
+    Folder Drive bersama: ${config.driveFolderUrl.ifBlank { "(belum diisi di Pengaturan Ruang Kerja)" }}
     - POST /rest/v1/rpc/mm_agent_tasks {p_member_id, p_member_token}
     - POST /rest/v1/rpc/mm_agent_create_task {p_member_id, p_member_token, p_title, p_detail, p_owner_member_id}
     - POST /rest/v1/rpc/mm_agent_update_task_status {p_member_id, p_member_token, p_id, p_status}
@@ -368,7 +368,6 @@ fun WorkspaceScreen(
     store: TeamStore,
     config: WorkspaceRecord,
     accounts: List<MuseAccount>,
-    onOpenOwner: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     // Gerigi kecil "Pengaturan Ruang Kerja" (v3.0.0-alpha.11): membuka
     // halaman persiapan Ruang Kerja; terlihat juga saat belum
@@ -377,7 +376,7 @@ fun WorkspaceScreen(
 ) {
     val token = remember(config) { store.deviceToken() }
     if (!config.ready || token.isNullOrBlank()) {
-        SetupNeeded(dark, "Ruang Kerja", onOpenOwner, onOpenWorkspaceSettings)
+        SetupNeeded(dark, "Ruang Kerja", onOpenWorkspaceSettings, showGear = true)
         return
     }
     val context = LocalContext.current
@@ -386,8 +385,7 @@ fun WorkspaceScreen(
     val driveFolderId = remember(config.driveFolderUrl) {
         TeamStore.driveFolderId(config.driveFolderUrl)
     }
-    // Kartu berkas Drive tidak didukung skema bridge lama.
-    val driveEnabled = driveFolderId != null && !config.legacyCompatibilityMode
+    val driveEnabled = driveFolderId != null
     var showFileDialog by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<SnapshotRecord?>(null) }
     var approvals by remember { mutableStateOf<List<ApprovalRecord>>(emptyList()) }
@@ -550,20 +548,6 @@ fun WorkspaceScreen(
                     contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (config.legacyCompatibilityMode) {
-                        item {
-                            NovuCard(dark, fill = colors.softAmber) {
-                                Text(
-                                    "Mode kompatibel aktif: membaca tabel bridge lama. " +
-                                        "Persetujuan, Pilihan, dan kartu berkas Drive " +
-                                        "tidak tersedia di mode lama.",
-                                    color = colors.ink,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
                     if (visible.isEmpty()) {
                         item {
                             NovuCard(dark) {
@@ -1320,11 +1304,11 @@ fun TasksScreen(
     accounts: List<MuseAccount>,
     pendingCreateTask: Boolean,
     onPendingCreateConsumed: () -> Unit,
-    onOpenOwner: () -> Unit
+    onOpenWorkspaceSettings: () -> Unit
 ) {
     val token = remember(config) { store.deviceToken() }
     if (!config.ready || token.isNullOrBlank()) {
-        SetupNeeded(dark, "Tugas", onOpenOwner)
+        SetupNeeded(dark, "Tugas", onOpenWorkspaceSettings)
         return
     }
     val colors = palette(dark)
@@ -1724,17 +1708,19 @@ private fun TaskDialog(
 fun SetupNeeded(
     dark: Boolean,
     title: String,
-    onOpenOwner: () -> Unit,
-    // Gerigi kecil "Pengaturan Ruang Kerja" (v3.0.0-alpha.11); null =
-    // tidak tampil (dipakai halaman Tugas yang di luar cakupan ini).
-    onOpenWorkspaceSettings: (() -> Unit)? = null
+    // Tombol utama membuka hub "Pengaturan Ruang Kerja" (alpha.12):
+    // Profil Owner kini diatur langsung di sana; tidak ada lagi halaman
+    // Profil Owner terpisah.
+    onOpenWorkspaceSettings: () -> Unit,
+    // Gerigi kecil di header (alpha.11) — hanya tab Ruang Kerja.
+    showGear: Boolean = false
 ) {
     val colors = palette(dark)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
         PageTitle(
             dark, title,
             actions = {
-                if (onOpenWorkspaceSettings != null) {
+                if (showGear) {
                     IconButton(
                         onClick = onOpenWorkspaceSettings,
                         modifier = Modifier.size(36.dp)
@@ -1758,9 +1744,13 @@ fun SetupNeeded(
                     SectionTitle(
                         dark,
                         "Penyiapan belum selesai",
-                        "Isi Supabase dan selesaikan penyiapan di Profil Owner."
+                        "Isi Supabase dan selesaikan penyiapan di " +
+                            "Pengaturan Ruang Kerja."
                     )
-                    NavyButton(dark, "Buka Profil Owner", onClick = onOpenOwner)
+                    NavyButton(
+                        dark, "Buka Pengaturan Ruang Kerja",
+                        onClick = onOpenWorkspaceSettings
+                    )
                 }
             }
         }
@@ -1796,22 +1786,52 @@ private fun NoticeError(dark: Boolean, notice: String?, error: String?) {
 }
 
 /**
- * Halaman "Pengaturan Ruang Kerja" (v3.0.0-alpha.11): SATU tempat untuk
- * segala persiapan Ruang Kerja — status + uji koneksi, Profil Owner,
- * Peserta, tautan Folder Drive, dan panduan setup SQL. Dibuka dari tombol
- * gerigi kecil di header tab Ruang Kerja (sudah maupun belum
- * terkonfigurasi) dan dari seksi "Ruang Kerja" di halaman Pengaturan.
+ * Validasi draf konfigurasi Ruang Kerja (formulir Profil Owner inline di
+ * Pengaturan Ruang Kerja). Mengembalikan pesan error pertama, atau null
+ * bila draf valid. Logika sama dengan validasi OwnerScreen lama
+ * (alpha.12: halaman itu dipensiunkan, formulirnya pindah ke hub);
+ * cabang jalur data lama dihapus bersamanya.
+ */
+internal fun validateWorkspaceDraft(draft: WorkspaceRecord): String? {
+    val memberPattern = Regex("^[a-z0-9][a-z0-9_-]*$")
+    return when {
+        draft.owner.callName.isBlank() -> "Panggilan Owner wajib diisi."
+        !memberPattern.matches(draft.owner.memberId.trim().lowercase(Locale.ROOT)) ->
+            "ID Owner hanya boleh huruf kecil, angka, garis bawah, dan tanda hubung."
+        draft.workspaceName.isBlank() -> "Nama Ruang Kerja wajib diisi."
+        draft.workspaceEnabled && !draft.supabaseUrl.startsWith("https://") ->
+            "Project URL Supabase harus diawali https://."
+        draft.workspaceEnabled && draft.publishableKey.isBlank() ->
+            "Publishable/anon key wajib diisi."
+        draft.driveFolderUrl.isNotBlank() &&
+            TeamStore.driveFolderId(draft.driveFolderUrl) == null ->
+            "Tautan Folder Drive tidak dikenali. Tempel tautan folder Drive, " +
+                "contoh: https://drive.google.com/drive/folders/<id folder>."
+        else -> null
+    }
+}
+
+/**
+ * Halaman "Pengaturan Ruang Kerja" (v3.0.0-alpha.11; alpha.12: Profil
+ * Owner diatur LANGSUNG di halaman ini): SATU tempat untuk segala
+ * persiapan Ruang Kerja — status + uji koneksi, formulir Profil Owner
+ * inline (nama, panggilan, nama ruang, Project URL, publishable key
+ * termasking), Peserta, tautan Folder Drive, paket agent, dan
+ * penyiapan backend langkah 1-2-3 (termasuk pendaftaran perangkat +
+ * pembuatan paket agent). Dibuka dari tombol gerigi kecil di header
+ * tab Ruang Kerja (sudah maupun belum terkonfigurasi), tombol
+ * SetupNeeded, dan seksi "Ruang Kerja" di halaman Pengaturan.
  *
- * Bukan duplikat Profil Owner: halaman ini hanya MERINGKAS dan MENAUTKAN
- * ke layar yang sudah ada (Profil Owner, Peserta). Pengecualian dedup yang
- * disengaja, mengikuti pola "Bebaskan" alpha.5 (satu fungsi, dua jalan
- * masuk): field Tautan Folder Drive bisa diubah di sini DAN di Profil
- * Owner — keduanya menyimpan lewat onSaveConfig yang sama dengan validasi
- * TeamStore.driveFolderId yang sama. Salin SQL memakai helper
- * buildSetupSql yang sama dengan Profil Owner; langkah 3 (Selesaikan
- * penyiapan, termasuk pendaftaran perangkat + paket agent) tetap hanya
- * ada di Profil Owner. Publishable key TIDAK PERNAH ditampilkan nilainya
- * di halaman ini — hanya "Terisi"/"Belum diisi".
+ * Halaman Profil Owner terpisah (OwnerScreen) DIPENSIUNKAN di alpha.12
+ * atas perintah Bos: tidak ada lagi tombol membuka halaman itu dan
+ * tidak ada formulir Profil Owner kedua. Satu draf, satu jalur simpan
+ * (onSaveConfig yang sama, validasi validateWorkspaceDraft yang sama);
+ * field Tautan Folder Drive bagian dari draf yang sama. Salin SQL
+ * memakai helper buildSetupSql yang sama seperti sebelumnya.
+ * Publishable key hanya tampil termasking di field-nya — nilainya
+ * tidak pernah ditampilkan sebagai teks biasa dan tidak pernah
+ * dicetak/di-log. Jalur data lama (bridge/relay) dihapus sepenuhnya di
+ * alpha.12: backend selalu Supabase SQL-only.
  */
 @Composable
 fun WorkspaceSettingsScreen(
@@ -1821,30 +1841,77 @@ fun WorkspaceSettingsScreen(
     config: WorkspaceRecord,
     onBack: () -> Unit,
     onSaveConfig: (WorkspaceRecord) -> Unit,
-    onOpenOwner: () -> Unit,
+    onAccountsChange: (List<MuseAccount>) -> Unit,
     onOpenParticipants: () -> Unit
 ) {
     val colors = palette(dark)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val token = remember(config) { store.deviceToken() }
-    val deviceReady = token != null
+    var draft by remember(config) { mutableStateOf(config) }
+    var packets by remember { mutableStateOf(store.packets()) }
+    var deviceToken by remember(config) { mutableStateOf(store.deviceToken()) }
+    val deviceReady = deviceToken != null
     val participants = accounts.filter { it.workspaceEnabled }
-    var driveUrl by remember(config.driveFolderUrl) { mutableStateOf(config.driveFolderUrl) }
     var testing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var lastSync by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // Umpan balik per kartu, supaya hasil aksi terlihat di tempatnya.
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var statusError by remember { mutableStateOf<String?>(null) }
+    var ownerNotice by remember { mutableStateOf<String?>(null) }
+    var ownerError by remember { mutableStateOf<String?>(null) }
+    var pesertaError by remember { mutableStateOf<String?>(null) }
+    var driveNotice by remember { mutableStateOf<String?>(null) }
+    var driveError by remember { mutableStateOf<String?>(null) }
+    var paketNotice by remember { mutableStateOf<String?>(null) }
+    var setupNotice by remember { mutableStateOf<String?>(null) }
+    var setupError by remember { mutableStateOf<String?>(null) }
+
+    /** Simpan draf lewat jalur yang sama seperti Profil Owner lama.
+     *  Mengembalikan pesan error, atau null bila tersimpan. */
+    fun saveDraft(): String? {
+        val problem = validateWorkspaceDraft(draft)
+        if (problem != null) return problem
+        val normalized = draft.copy(
+            supabaseUrl = TeamStore.normalizeSupabaseUrl(draft.supabaseUrl)
+        )
+        draft = normalized
+        onSaveConfig(normalized)
+        return null
+    }
+
+    fun memberIds(): Map<String, String> {
+        val used = mutableSetOf(draft.owner.memberId.lowercase(Locale.ROOT))
+        return participants.associate { account ->
+            var candidate = account.workspaceMemberId.trim().lowercase(Locale.ROOT)
+                .ifBlank { slug(account.label) }
+            if (candidate.isBlank()) candidate = "agent"
+            var unique = candidate
+            var suffix = 2
+            while (unique in used) {
+                unique = "$candidate-$suffix"
+                suffix++
+            }
+            used += unique
+            account.id to unique
+        }
+    }
+
+    fun rememberPacket(memberId: String, packet: String) {
+        packets = packets + (memberId to packet)
+        store.savePackets(packets)
+    }
 
     fun testConnection() {
-        val currentToken = token
+        val currentToken = deviceToken
         if (currentToken.isNullOrBlank()) {
-            error = "Perangkat belum terdaftar — selesaikan penyiapan di Profil Owner."
+            statusError = "Perangkat belum terdaftar — selesaikan penyiapan " +
+                "(langkah 3) di bawah."
             return
         }
         testing = true
-        error = null
+        statusError = null
         scope.launch {
             try {
                 val snap = WorkspaceApi.snapshot(config, currentToken)
@@ -1852,11 +1919,79 @@ fun WorkspaceSettingsScreen(
                     .format(java.util.Date())
                 lastSync = "Terhubung — ${snap.members.size} anggota · " +
                     "${snap.messages.size} pesan · $now"
-                notice = "Koneksi ke Supabase berhasil."
+                statusNotice = "Koneksi ke Supabase berhasil."
             } catch (failure: Exception) {
-                error = WorkspaceApi.friendly(failure)
+                statusError = WorkspaceApi.friendly(failure)
             } finally {
                 testing = false
+            }
+        }
+    }
+
+    /** Langkah 3 penyiapan (dipindah dari Profil Owner lama, alpha.12):
+     *  daftarkan perangkat Owner + buat paket agent lewat mm_bootstrap. */
+    fun finishSetup() {
+        val problem = saveDraft()
+        if (problem != null) {
+            setupError = problem
+            return
+        }
+        val secret = store.bootstrapSecret(create = false)
+        if (secret.isNullOrBlank()) {
+            setupError = "Salin dan jalankan SQL penyiapan terlebih dahulu."
+            return
+        }
+        busy = true
+        setupError = null
+        scope.launch {
+            try {
+                val ids = memberIds()
+                val members = JSONArray()
+                participants.forEach { account ->
+                    members.put(
+                        JSONObject()
+                            .put("member_id", ids.getValue(account.id))
+                            .put("display_name", account.label)
+                            .put("role", account.workspaceRole)
+                            .put("color_hex", accentHex(account.accentId))
+                    )
+                }
+                val outcome = WorkspaceApi.bootstrap(
+                    draft,
+                    secret,
+                    members
+                )
+                store.saveDeviceToken(outcome.deviceToken)
+                deviceToken = outcome.deviceToken
+                store.clearBootstrapSecret()
+                val byMember = outcome.agents.associateBy { it.memberId }
+                participants.forEach { account ->
+                    val memberId = ids.getValue(account.id)
+                    byMember[memberId]?.let { grant ->
+                        rememberPacket(
+                            memberId,
+                            agentPacket(draft, account, grant)
+                        )
+                    }
+                }
+                onAccountsChange(
+                    accounts.map { account ->
+                        val memberId = ids[account.id]
+                        if (memberId == null) {
+                            account
+                        } else {
+                            account.copy(
+                                workspaceMemberId = memberId,
+                                agentSetupStatus = "WAITING_CONFIRMATION"
+                            )
+                        }
+                    }
+                )
+                setupNotice = "Penyiapan selesai. Salin paket untuk tiap agent."
+            } catch (failure: Exception) {
+                setupError = WorkspaceApi.friendly(failure)
+            } finally {
+                busy = false
             }
         }
     }
@@ -1905,8 +2040,9 @@ fun WorkspaceSettingsScreen(
                         SetupRow(
                             dark, "Status",
                             when {
-                                !config.ready -> "Belum lengkap — isi Project URL dan " +
-                                    "publishable key di Profil Owner."
+                                !config.ready -> "Belum lengkap — isi Project URL " +
+                                    "dan publishable key pada kartu Profil " +
+                                    "Owner di bawah."
                                 !deviceReady -> "Konfigurasi tersimpan — perangkat " +
                                     "belum terdaftar."
                                 else -> "Siap — perangkat Owner terdaftar."
@@ -1915,14 +2051,6 @@ fun WorkspaceSettingsScreen(
                         SetupRow(
                             dark, "Perangkat",
                             if (deviceReady) "Terdaftar" else "Belum terdaftar"
-                        )
-                        SetupRow(
-                            dark, "Backend",
-                            if (config.legacyCompatibilityMode) {
-                                "Mode kompatibel aktif — membaca tabel bridge lama."
-                            } else {
-                                "SQL-only (Supabase)"
-                            }
                         )
                         SetupRow(
                             dark, "Terakhir tersinkron",
@@ -1935,13 +2063,14 @@ fun WorkspaceSettingsScreen(
                         ) { testConnection() }
                         if (!config.ready || !deviceReady) {
                             Text(
-                                "Uji koneksi aktif setelah Project URL + key terisi " +
-                                    "dan perangkat terdaftar di Profil Owner.",
+                                "Uji koneksi aktif setelah Project URL + key " +
+                                    "terisi dan perangkat terdaftar " +
+                                    "(langkah 3 di bawah).",
                                 color = colors.muted,
                                 fontSize = 12.sp
                             )
                         }
-                        NoticeError(dark, notice, error)
+                        NoticeError(dark, statusNotice, statusError)
                     }
                 }
             }
@@ -1950,280 +2079,9 @@ fun WorkspaceSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle(
                             dark, "Profil Owner",
-                            "Identitas Owner dan koneksi Supabase."
+                            "Identitas Owner dan koneksi Supabase — " +
+                                "diatur langsung di sini."
                         )
-                        SetupRow(dark, "Panggilan", config.owner.callName)
-                        SetupRow(dark, "Nama ruang", config.workspaceName)
-                        SetupRow(
-                            dark, "Project URL",
-                            config.supabaseUrl.ifBlank { "Belum diisi" }
-                        )
-                        SetupRow(
-                            dark, "Publishable key",
-                            if (config.publishableKey.isBlank()) "Belum diisi" else "Terisi"
-                        )
-                        GhostButton(dark, "Buka Profil Owner") { onOpenOwner() }
-                    }
-                }
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(
-                            dark, "Peserta Ruang Kerja",
-                            "Agent yang ikut Ruang Kerja."
-                        )
-                        Text(
-                            if (participants.isEmpty()) {
-                                "Belum ada peserta terpilih. Nyalakan Ikut Ruang Kerja " +
-                                    "pada halaman Akun."
-                            } else {
-                                "Peserta: " + participants.joinToString { it.label }
-                            },
-                            color = colors.ink,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            "Paket agent, status, dan Putar token ada di halaman Peserta.",
-                            color = colors.muted,
-                            fontSize = 12.sp
-                        )
-                        GhostButton(dark, "Buka Peserta Ruang Kerja") { onOpenParticipants() }
-                    }
-                }
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(
-                            dark, "Berbagi File (Drive)",
-                            "Folder bersama untuk kartu berkas di chat."
-                        )
-                        TextFieldBox(
-                            dark,
-                            driveUrl,
-                            { driveUrl = it },
-                            "Tautan Folder Drive",
-                            keyboardType = KeyboardType.Uri,
-                            supporting = "Contoh: " +
-                                "https://drive.google.com/drive/folders/<id folder>"
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) {
-                                GhostButton(dark, "Simpan tautan") {
-                                    if (driveUrl.isNotBlank() &&
-                                        TeamStore.driveFolderId(driveUrl) == null
-                                    ) {
-                                        error = "Tautan Folder Drive tidak dikenali. " +
-                                            "Tempel tautan folder Drive, contoh: " +
-                                            "https://drive.google.com/drive/folders/" +
-                                            "<id folder>."
-                                    } else {
-                                        onSaveConfig(
-                                            config.copy(driveFolderUrl = driveUrl.trim())
-                                        )
-                                        error = null
-                                        notice = "Tautan Folder Drive tersimpan terenkripsi."
-                                    }
-                                }
-                            }
-                            Box(Modifier.weight(1f)) {
-                                GhostButton(dark, "Uji folder") {
-                                    val folderUrl = TeamStore.driveFolderWebUrl(driveUrl)
-                                    if (folderUrl == null) {
-                                        error = "Tempel tautan folder Drive terlebih dahulu."
-                                    } else {
-                                        openUrl(context, folderUrl)
-                                        notice = "Folder Drive dibuka untuk diuji."
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            "Folder harus dibagikan sebagai Editor ke akun yang " +
-                                "dipakai agent, supaya mereka juga bisa mengunggah. " +
-                                "Tautan yang sama juga bisa diubah di Profil Owner.",
-                            color = colors.muted,
-                            fontSize = 12.sp
-                        )
-                        NoticeError(dark, notice, error)
-                    }
-                }
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(
-                            dark, "Panduan setup SQL",
-                            "SQL dijalankan satu kali di proyek Supabase Anda."
-                        )
-                        Text(
-                            if (deviceReady) {
-                                "Penyiapan selesai — perangkat Owner sudah terdaftar " +
-                                    "di Ruang Kerja ini."
-                            } else {
-                                "Belum selesai — salin dan jalankan SQL di bawah, lalu " +
-                                    "selesaikan penyiapan (langkah 3) di Profil Owner."
-                            },
-                            color = colors.ink,
-                            fontSize = 13.sp
-                        )
-                        GhostButton(dark, "1. Salin SQL penyiapan") {
-                            val sql = buildSetupSql(context, store)
-                            if (sql == null) {
-                                error = "Rahasia penyiapan tidak dapat dibuat."
-                            } else {
-                                clipboard.setText(AnnotatedString(sql))
-                                notice = "SQL tersalin. Tempel di SQL Editor lalu jalankan."
-                            }
-                        }
-                        GhostButton(dark, "2. Buka SQL Editor Supabase") {
-                            val ref = projectRef(config.supabaseUrl)
-                            openUrl(
-                                context,
-                                if (ref == null) {
-                                    "https://supabase.com/dashboard/projects"
-                                } else {
-                                    "https://supabase.com/dashboard/project/$ref/sql/new"
-                                }
-                            )
-                        }
-                        Text(
-                            "Langkah 3 (Selesaikan penyiapan) ada di Profil Owner — " +
-                                "tombolnya mendaftarkan perangkat dan membuat paket agent.",
-                            color = colors.muted,
-                            fontSize = 12.sp
-                        )
-                        GhostButton(dark, "Buka Profil Owner") { onOpenOwner() }
-                        NoticeError(dark, notice, error)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun OwnerScreen(
-    dark: Boolean,
-    store: TeamStore,
-    accounts: List<MuseAccount>,
-    config: WorkspaceRecord,
-    onBack: () -> Unit,
-    onSaveConfig: (WorkspaceRecord) -> Unit,
-    onAccountsChange: (List<MuseAccount>) -> Unit,
-    onOpenParticipants: () -> Unit,
-    onDarkChange: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val colors = palette(dark)
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val scope = rememberCoroutineScope()
-    var draft by remember(config) { mutableStateOf(config) }
-    var packets by remember { mutableStateOf(store.packets()) }
-    var deviceReady by remember { mutableStateOf(store.deviceToken() != null) }
-    var busy by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val participants = accounts.filter { it.workspaceEnabled }
-
-    fun validate(): String? {
-        val memberPattern = Regex("^[a-z0-9][a-z0-9_-]*$")
-        return when {
-            draft.owner.callName.isBlank() -> "Panggilan Owner wajib diisi."
-            !memberPattern.matches(draft.owner.memberId.trim().lowercase(Locale.ROOT)) ->
-                "ID Owner hanya boleh huruf kecil, angka, garis bawah, dan tanda hubung."
-            draft.workspaceName.isBlank() -> "Nama Ruang Kerja wajib diisi."
-            draft.workspaceEnabled && !draft.supabaseUrl.startsWith("https://") ->
-                "Project URL Supabase harus diawali https://."
-            draft.workspaceEnabled && draft.publishableKey.isBlank() ->
-                "Publishable/anon key wajib diisi."
-            draft.driveFolderUrl.isNotBlank() &&
-                TeamStore.driveFolderId(draft.driveFolderUrl) == null ->
-                "Tautan Folder Drive tidak dikenali. Tempel tautan folder Drive, " +
-                    "contoh: https://drive.google.com/drive/folders/<id folder>."
-            draft.legacyCompatibilityMode && draft.backendUrl.isBlank() ->
-                "URL backend relay PHP lama wajib diisi saat mode kompatibel aktif."
-            draft.legacyCompatibilityMode && !draft.backendUrl.startsWith("https://") ->
-                "URL backend relay PHP lama harus diawali https://."
-            else -> null
-        }
-    }
-
-    fun saveDraft(): Boolean {
-        val problem = validate()
-        if (problem != null) {
-            error = problem
-            return false
-        }
-        val normalized = draft.copy(
-            supabaseUrl = TeamStore.normalizeSupabaseUrl(draft.supabaseUrl)
-        )
-        draft = normalized
-        onSaveConfig(normalized)
-        error = null
-        return true
-    }
-
-    fun memberIds(): Map<String, String> {
-        val used = mutableSetOf(draft.owner.memberId.lowercase(Locale.ROOT))
-        return participants.associate { account ->
-            var candidate = account.workspaceMemberId.trim().lowercase(Locale.ROOT)
-                .ifBlank { slug(account.label) }
-            if (candidate.isBlank()) candidate = "agent"
-            var unique = candidate
-            var suffix = 2
-            while (unique in used) {
-                unique = "$candidate-$suffix"
-                suffix++
-            }
-            used += unique
-            account.id to unique
-        }
-    }
-
-    fun rememberPacket(memberId: String, packet: String) {
-        packets = packets + (memberId to packet)
-        store.savePackets(packets)
-    }
-
-    BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = colors.ink
-                )
-            }
-            Text(
-                "Kembali",
-                color = colors.navy,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                modifier = Modifier.clickable { onBack() }
-            )
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                PageTitle(
-                    dark, "Profil Owner", config.owner.callName,
-                    Modifier.padding(vertical = 8.dp)
-                )
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(dark, "Owner", "Nama panggilan dapat diganti sesuai keinginan.")
                         TextFieldBox(
                             dark,
                             draft.owner.callName,
@@ -2247,17 +2105,6 @@ fun OwnerScreen(
                                 )
                             },
                             "ID anggota Owner"
-                        )
-                    }
-                }
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(
-                            dark,
-                            "Ruang Kerja dan Supabase",
-                            "Gunakan proyek Supabase milik Anda sendiri."
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Aktifkan Ruang Kerja", Modifier.weight(1f), color = colors.ink)
@@ -2300,66 +2147,16 @@ fun OwnerScreen(
                             }
                         }
                         NavyButton(dark, "Simpan konfigurasi") {
-                            if (saveDraft()) notice = "Konfigurasi tersimpan terenkripsi."
-                        }
-                    }
-                }
-            }
-            item {
-                NovuCard(dark) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Mode kompatibel data lama",
-                                    color = colors.ink,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                                Text(
-                                    "Baca tabel bridge lama, tulis lewat relay lama.",
-                                    color = colors.muted,
-                                    fontSize = 12.sp
-                                )
+                            val problem = saveDraft()
+                            if (problem == null) {
+                                ownerError = null
+                                ownerNotice = "Konfigurasi tersimpan terenkripsi."
+                            } else {
+                                ownerNotice = null
+                                ownerError = problem
                             }
-                            Switch(
-                                checked = draft.legacyCompatibilityMode,
-                                onCheckedChange = {
-                                    draft = draft.copy(legacyCompatibilityMode = it)
-                                }
-                            )
                         }
-                        Text(
-                            "Nyalakan hanya bila backend memakai tabel bridge_* " +
-                                "dan relay PHP lama. Pengguna backend baru " +
-                                "membiarkannya mati.",
-                            color = colors.muted,
-                            fontSize = 12.sp
-                        )
-                        if (draft.legacyCompatibilityMode) {
-                            TextFieldBox(
-                                dark,
-                                draft.backendUrl,
-                                { draft = draft.copy(backendUrl = it) },
-                                "URL backend relay PHP lama",
-                                keyboardType = KeyboardType.Uri,
-                                supporting = "Contoh: https://domain-anda/api"
-                            )
-                            Text(
-                                "Mode lama memakai relay PHP yang sudah Anda deploy. " +
-                                    "URL ini tidak diperoleh dari Supabase.",
-                                color = colors.muted,
-                                fontSize = 12.sp
-                            )
-                        } else {
-                            Text(
-                                "Backend baru memakai SQL-only di Supabase. " +
-                                    "Tidak ada Edge Function, VPS, relay PHP, atau " +
-                                    "URL backend yang perlu diisi.",
-                                color = colors.muted,
-                                fontSize = 12.sp
-                            )
-                        }
+                        NoticeError(dark, ownerNotice, ownerError)
                     }
                 }
             }
@@ -2367,10 +2164,46 @@ fun OwnerScreen(
                 NovuCard(dark) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle(
-                            dark,
-                            "Berbagi File (Drive)",
-                            "Opsional. Tempel tautan folder Drive bersama di sini. " +
-                                "Tanpa ini, tombol lampiran di Ruang Kerja tidak aktif."
+                            dark, "Peserta Ruang Kerja",
+                            "Agent yang ikut Ruang Kerja."
+                        )
+                        Text(
+                            if (participants.isEmpty()) {
+                                "Belum ada peserta terpilih. Nyalakan Ikut Ruang Kerja " +
+                                    "pada halaman Akun."
+                            } else {
+                                "Peserta: " + participants.joinToString { it.label }
+                            },
+                            color = colors.ink,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "Paket agent, status, dan Putar token ada di halaman Peserta.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                        GhostButton(dark, "Buka Peserta Ruang Kerja") {
+                            // Simpan draf dulu (pengaman yang sama seperti
+                            // Profil Owner lama) agar paket agent memakai
+                            // URL + kunci terbaru.
+                            val problem = saveDraft()
+                            if (problem == null) {
+                                pesertaError = null
+                                onOpenParticipants()
+                            } else {
+                                pesertaError = problem
+                            }
+                        }
+                        NoticeError(dark, null, pesertaError)
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark, "Berbagi File (Drive)",
+                            "Folder bersama untuk kartu berkas di chat."
                         )
                         TextFieldBox(
                             dark,
@@ -2383,20 +2216,42 @@ fun OwnerScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
-                                GhostButton(dark, "Uji folder") {
-                                    val folderUrl =
-                                        TeamStore.driveFolderWebUrl(draft.driveFolderUrl)
-                                    if (folderUrl == null) {
-                                        error = "Tempel tautan folder Drive terlebih dahulu."
+                                GhostButton(dark, "Simpan tautan") {
+                                    if (draft.driveFolderUrl.isNotBlank() &&
+                                        TeamStore.driveFolderId(draft.driveFolderUrl) == null
+                                    ) {
+                                        driveNotice = null
+                                        driveError = "Tautan Folder Drive tidak " +
+                                            "dikenali. Tempel tautan folder " +
+                                            "Drive, contoh: " +
+                                            "https://drive.google.com/drive/" +
+                                            "folders/<id folder>."
                                     } else {
-                                        openUrl(context, folderUrl)
-                                        notice = "Folder Drive dibuka untuk diuji."
+                                        val problem = saveDraft()
+                                        if (problem == null) {
+                                            driveError = null
+                                            driveNotice = "Tautan Folder Drive " +
+                                                "tersimpan terenkripsi."
+                                        } else {
+                                            driveNotice = null
+                                            driveError = problem
+                                        }
                                     }
                                 }
                             }
                             Box(Modifier.weight(1f)) {
-                                GhostButton(dark, "Buka Drive") {
-                                    openUrl(context, "https://drive.google.com/drive")
+                                GhostButton(dark, "Uji folder") {
+                                    val folderUrl =
+                                        TeamStore.driveFolderWebUrl(draft.driveFolderUrl)
+                                    if (folderUrl == null) {
+                                        driveNotice = null
+                                        driveError = "Tempel tautan folder Drive " +
+                                            "terlebih dahulu."
+                                    } else {
+                                        openUrl(context, folderUrl)
+                                        driveError = null
+                                        driveNotice = "Folder Drive dibuka untuk diuji."
+                                    }
                                 }
                             }
                         }
@@ -2406,6 +2261,7 @@ fun OwnerScreen(
                             color = colors.muted,
                             fontSize = 12.sp
                         )
+                        NoticeError(dark, driveNotice, driveError)
                     }
                 }
             }
@@ -2451,7 +2307,7 @@ fun OwnerScreen(
                                         Button(
                                             onClick = {
                                                 clipboard.setText(AnnotatedString(packet))
-                                                notice = "Paket ${account.label} tersalin."
+                                                paketNotice = "Paket ${account.label} tersalin."
                                             },
                                             shape = RoundedCornerShape(999.dp),
                                             colors = ButtonDefaults.buttonColors(
@@ -2471,6 +2327,7 @@ fun OwnerScreen(
                                 }
                             }
                         }
+                        NoticeError(dark, paketNotice, null)
                     }
                 }
             }
@@ -2497,14 +2354,32 @@ fun OwnerScreen(
                                 fontSize = 13.sp
                             )
                         }
+                        Text(
+                            if (deviceReady) {
+                                "Penyiapan selesai — perangkat Owner sudah " +
+                                    "terdaftar di Ruang Kerja ini."
+                            } else {
+                                "Belum selesai — salin dan jalankan SQL di " +
+                                    "bawah, lalu selesaikan penyiapan (langkah 3)."
+                            },
+                            color = colors.ink,
+                            fontSize = 13.sp
+                        )
                         GhostButton(dark, "1. Salin SQL penyiapan") {
-                            if (saveDraft()) {
+                            val problem = saveDraft()
+                            if (problem != null) {
+                                setupNotice = null
+                                setupError = problem
+                            } else {
                                 val sql = buildSetupSql(context, store)
                                 if (sql == null) {
-                                    error = "Rahasia penyiapan tidak dapat dibuat."
+                                    setupNotice = null
+                                    setupError = "Rahasia penyiapan tidak dapat dibuat."
                                 } else {
                                     clipboard.setText(AnnotatedString(sql))
-                                    notice = "SQL tersalin. Tempel di SQL Editor lalu jalankan."
+                                    setupError = null
+                                    setupNotice = "SQL tersalin. Tempel di SQL " +
+                                        "Editor lalu jalankan."
                                 }
                             }
                         }
@@ -2523,67 +2398,7 @@ fun OwnerScreen(
                             dark,
                             if (busy) "Menyiapkan…" else "3. Selesaikan penyiapan",
                             enabled = !busy
-                        ) {
-                            if (!saveDraft()) return@NavyButton
-                            val secret = store.bootstrapSecret(create = false)
-                            if (secret.isNullOrBlank()) {
-                                error = "Salin dan jalankan SQL penyiapan terlebih dahulu."
-                                return@NavyButton
-                            }
-                            busy = true
-                            error = null
-                            scope.launch {
-                                try {
-                                    val ids = memberIds()
-                                    val members = JSONArray()
-                                    participants.forEach { account ->
-                                        members.put(
-                                            JSONObject()
-                                                .put("member_id", ids.getValue(account.id))
-                                                .put("display_name", account.label)
-                                                .put("role", account.workspaceRole)
-                                                .put("color_hex", accentHex(account.accentId))
-                                        )
-                                    }
-                                    val outcome = WorkspaceApi.bootstrap(
-                                        draft,
-                                        secret,
-                                        members
-                                    )
-                                    store.saveDeviceToken(outcome.deviceToken)
-                                    deviceReady = true
-                                    store.clearBootstrapSecret()
-                                    val byMember = outcome.agents.associateBy { it.memberId }
-                                    participants.forEach { account ->
-                                        val memberId = ids.getValue(account.id)
-                                        byMember[memberId]?.let { grant ->
-                                            rememberPacket(
-                                                memberId,
-                                                agentPacket(draft, account, grant)
-                                            )
-                                        }
-                                    }
-                                    onAccountsChange(
-                                        accounts.map { account ->
-                                            val memberId = ids[account.id]
-                                            if (memberId == null) {
-                                                account
-                                            } else {
-                                                account.copy(
-                                                    workspaceMemberId = memberId,
-                                                    agentSetupStatus = "WAITING_CONFIRMATION"
-                                                )
-                                            }
-                                        }
-                                    )
-                                    notice = "Penyiapan selesai. Salin paket untuk tiap agent."
-                                } catch (failure: Exception) {
-                                    error = WorkspaceApi.friendly(failure)
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
+                        ) { finishSetup() }
                         if (deviceReady) {
                             Text(
                                 "Perangkat Owner sudah terdaftar di Ruang Kerja ini.",
@@ -2592,90 +2407,7 @@ fun OwnerScreen(
                                 fontSize = 13.sp
                             )
                         }
-                    }
-                }
-            }
-            item {
-                NovuCard(dark, onClick = { if (saveDraft()) onOpenParticipants() }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Peserta Ruang Kerja",
-                                color = colors.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                            Text(
-                                "Kelola toggle, paket, dan rotasi token agent. " +
-                                    "Paket dibuat otomatis dari Profil Owner " +
-                                    "saat agent dinyalakan.",
-                                color = colors.muted,
-                                fontSize = 13.sp
-                            )
-                            if (participants.isNotEmpty()) {
-                                Text(
-                                    "Peserta: " + participants.joinToString { it.label },
-                                    color = colors.green,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
-                                Text(
-                                    "Belum ada peserta terpilih.",
-                                    color = colors.muted,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                        Icon(
-                            Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = colors.ink
-                        )
-                    }
-                }
-            }
-            // Pengaturan (v3.0.0-alpha.5): halaman terpisah dengan
-            // kartu versi + preferensi + Memori WebView; dibuka dari sini.
-            item {
-                NovuCard(dark) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable { onOpenSettings() },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Pengaturan",
-                                color = colors.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                "Update aplikasi, preferensi, dan memori",
-                                color = colors.muted,
-                                fontSize = 13.sp
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = colors.muted
-                        )
-                    }
-                }
-            }
-            notice?.let { text ->
-                item {
-                    NovuCard(dark, fill = colors.lightBlue) {
-                        Text(text, color = colors.ink, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            error?.let { text ->
-                item {
-                    NovuCard(dark) {
-                        Text(text, color = colors.red, fontWeight = FontWeight.SemiBold)
+                        NoticeError(dark, setupNotice, setupError)
                     }
                 }
             }
@@ -2757,7 +2489,7 @@ fun ParticipantsScreen(
                 )
             }
             Text(
-                "Kembali ke Profil Owner",
+                "Kembali ke Pengaturan Ruang Kerja",
                 color = colors.navy,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
@@ -2785,8 +2517,8 @@ fun ParticipantsScreen(
             item {
                 Text(
                     "Pilih agent untuk ikut Ruang Kerja. Paketnya dibuat otomatis " +
-                        "dari Profil Owner — agent tidak perlu lagi meminta URL, " +
-                        "kunci, atau token.",
+                        "dari Pengaturan Ruang Kerja — agent tidak perlu " +
+                        "lagi meminta URL, kunci, atau token.",
                     color = colors.muted,
                     fontSize = 13.sp
                 )
@@ -2871,13 +2603,15 @@ fun ParticipantsScreen(
                                     if (enabled) {
                                         val token = store.deviceToken()
                                         if (token == null) {
-                                            error = "Selesaikan penyiapan di Profil " +
-                                                "Owner terlebih dahulu."
+                                            error = "Selesaikan penyiapan di " +
+                                                "Pengaturan Ruang Kerja " +
+                                                "terlebih dahulu."
                                             return@Switch
                                         }
                                         if (!config.ready) {
                                             error = "Lengkapi Project URL dan " +
-                                                "publishable key di Profil Owner."
+                                                "publishable key di Pengaturan " +
+                                                "Ruang Kerja."
                                             return@Switch
                                         }
                                         busy = true
@@ -2953,8 +2687,9 @@ fun ParticipantsScreen(
                                     onClick = {
                                         val token = store.deviceToken()
                                         if (token == null) {
-                                            error = "Selesaikan penyiapan di Profil " +
-                                                "Owner terlebih dahulu."
+                                            error = "Selesaikan penyiapan di " +
+                                                "Pengaturan Ruang Kerja " +
+                                                "terlebih dahulu."
                                             return@TextButton
                                         }
                                         busy = true
@@ -3001,8 +2736,8 @@ fun ParticipantsScreen(
                         }
                         if (!deviceReady) {
                             Text(
-                                "Selesaikan penyiapan di Profil Owner untuk " +
-                                    "membuat paket.",
+                                "Selesaikan penyiapan di Pengaturan " +
+                                    "Ruang Kerja untuk membuat paket.",
                                 color = colors.muted,
                                 fontSize = 12.sp
                             )
@@ -3023,9 +2758,10 @@ fun ParticipantsScreen(
                             fontSize = 13.sp
                         )
                         Text(
-                            "URL & kunci proyek diambil otomatis dari Profil " +
-                                "Owner, jadi kunci yang diterima agent selalu sama " +
-                                "dengan kunci di Profil Owner.",
+                            "URL & kunci proyek diambil otomatis dari " +
+                                "Pengaturan Ruang Kerja, jadi kunci yang " +
+                                "diterima agent selalu sama dengan kunci " +
+                                "di sana.",
                             color = colors.muted,
                             fontSize = 12.sp
                         )
@@ -3393,8 +3129,9 @@ fun AccountDetailScreen(
                                     if (enabled) {
                                         val token = store.deviceToken()
                                         if (token == null || !config.ready) {
-                                            error = "Selesaikan penyiapan di Profil " +
-                                                "Owner terlebih dahulu."
+                                            error = "Selesaikan penyiapan di " +
+                                                "Pengaturan Ruang Kerja " +
+                                                "terlebih dahulu."
                                             return@Switch
                                         }
                                         busy = true

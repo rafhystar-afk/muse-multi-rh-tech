@@ -42,12 +42,7 @@ data class WorkspaceRecord(
     val workspaceEnabled: Boolean = true,
     val supabaseUrl: String = "",
     val publishableKey: String = "",
-    val driveFolderUrl: String = "",
-    /** Mode kompatibel data lama (alpha.12): baca tabel bridge_* lewat
-     *  REST Supabase dan tulis lewat relay PHP lama (backendUrl).
-     *  Mati secara bawaan; pengguna backend baru membiarkannya mati. */
-    val legacyCompatibilityMode: Boolean = false,
-    val backendUrl: String = ""
+    val driveFolderUrl: String = ""
 ) {
     val ready: Boolean
         get() = workspaceEnabled && supabaseUrl.isNotBlank() && publishableKey.isNotBlank()
@@ -126,9 +121,11 @@ class TeamStore(context: Context) {
                 workspaceEnabled = root.optBoolean("workspaceEnabled", true),
                 supabaseUrl = normalizeSupabaseUrl(root.optString("supabaseUrl", "")),
                 publishableKey = root.optString("supabasePublishableKey", "").trim(),
-                driveFolderUrl = root.optString("driveFolderUrl", "").trim(),
-                legacyCompatibilityMode = root.optBoolean("legacyCompatibilityMode", false),
-                backendUrl = root.optString("backendUrl", "").trim()
+                // Kunci lama legacyCompatibilityMode/backendUrl (mode
+                // kompatibel, dihapus alpha.12) sengaja TIDAK dibaca:
+                // nilai tersimpan apa pun diabaikan, backend selalu
+                // Supabase SQL-only.
+                driveFolderUrl = root.optString("driveFolderUrl", "").trim()
             )
         }.getOrDefault(WorkspaceRecord())
     }
@@ -144,8 +141,7 @@ class TeamStore(context: Context) {
             workspaceName = record.workspaceName.trim().ifBlank { "Ruang Kerja" },
             supabaseUrl = normalizeSupabaseUrl(record.supabaseUrl),
             publishableKey = record.publishableKey.trim(),
-            driveFolderUrl = record.driveFolderUrl.trim(),
-            backendUrl = record.backendUrl.trim()
+            driveFolderUrl = record.driveFolderUrl.trim()
         )
         val root = Vault.read(app, CONFIG_KEY)
             ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
@@ -161,8 +157,10 @@ class TeamStore(context: Context) {
         root.put("supabaseUrl", clean.supabaseUrl)
         root.put("supabasePublishableKey", clean.publishableKey)
         root.put("driveFolderUrl", clean.driveFolderUrl)
-        root.put("legacyCompatibilityMode", clean.legacyCompatibilityMode)
-        root.put("backendUrl", clean.backendUrl)
+        // Mode kompatibel dihapus (alpha.12): bersihkan kunci lamanya
+        // dari JSON tersimpan; data Ruang Kerja lain tidak disentuh.
+        root.remove("legacyCompatibilityMode")
+        root.remove("backendUrl")
         Vault.write(app, CONFIG_KEY, root.toString())
     }
 

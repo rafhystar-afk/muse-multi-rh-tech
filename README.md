@@ -4,30 +4,36 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.11 — gerigi kecil di Ruang Kerja + halaman Pengaturan
-> Ruang Kerja.** Selain perubahan di bawah, tampilan dan fungsi setiap
-> halaman tetap identik dengan v3.0.0-alpha.10 (navigasi 5 tab, Ruang Kerja
-> & Tugas kembali, daftar Unduhan di dalam aplikasi, perbaikan "Sisa N%"
-> Monitor, perbaikan pemeriksa update alpha.8, tema light-only, maskot,
-> deck, Monitor, Sesi, Pengaturan peraja).
+> **v3.0.0-alpha.12 — Profil Owner diatur langsung di Pengaturan Ruang
+> Kerja + mode kompatibel data lama dihapus.** Selain perubahan di bawah,
+> tampilan dan fungsi setiap halaman tetap identik dengan v3.0.0-alpha.11
+> (gerigi kecil di Ruang Kerja, navigasi 5 tab, daftar Unduhan, perbaikan
+> "Sisa N%" Monitor, perbaikan pemeriksa update alpha.8, tema light-only,
+> maskot, deck, Monitor, Sesi, Pengaturan peraja).
 >
-> **Pengaturan Ruang Kerja (perintah Bos 12 Des 2026):** tombol gerigi
-> kecil (36dp) di kanan atas halaman Ruang Kerja — terlihat baik saat
-> Ruang Kerja sudah terkonfigurasi maupun belum — membuka satu halaman
-> "Pengaturan Ruang Kerja" tempat SEGALA persiapan Ruang Kerja dibuat:
-> Status (Project URL, status penyiapan, perangkat, backend, terakhir
-> tersinkron) + tombol "Uji koneksi"; ringkasan Profil Owner + tombol
-> "Buka Profil Owner"; ringkasan Peserta + tombol "Buka Peserta Ruang
-> Kerja"; field Tautan Folder Drive (bisa diubah di sini ATAU di Profil
-> Owner — satu jalur simpan, satu validasi) + "Simpan tautan" dan "Uji
-> folder"; panduan setup SQL (status + "Salin SQL penyiapan" + "Buka SQL
-> Editor Supabase" memakai helper yang sama dengan Profil Owner;
-> langkah 3 "Selesaikan penyiapan" tetap hanya di Profil Owner).
-> Halaman ini juga dibuka dari seksi "Ruang Kerja" di halaman Pengaturan
-> (gerigi header) — satu halaman, tiga titik masuk (gerigi Ruang Kerja,
-> seksi Pengaturan, tombol "Buka Profil Owner" di SetupNeeded tetap
-> langsung ke Profil Owner); Profil Owner/Peserta dibuka DI ATAS hub,
-> tombol back kembali ke hub.
+> **Profil Owner inline (perintah Bos 12 Des 2026):** tombol "Buka Profil
+> Owner" DIHILANGKAN dan halaman Profil Owner terpisah DIPENSIUNKAN.
+> Kartu "Profil Owner" di halaman "Pengaturan Ruang Kerja" kini formulir
+> yang langsung bisa diedit di halaman itu: panggilan Owner, nama
+> tampilan, ID anggota Owner, sakelar Aktifkan Ruang Kerja, nama ruang,
+> Project URL Supabase, publishable/anon key (termasking), tombol
+> "Simpan konfigurasi" + umpan balik tersimpan — satu draf, satu jalur
+> simpan, validasi yang sama seperti sebelumnya. Langkah 3 penyiapan
+> ("Selesaikan penyiapan": pendaftaran perangkat + paket agent) dan
+> kartu "Paket agent" ikut pindah ke halaman ini, jadi SEGALA persiapan
+> Ruang Kerja ada di satu halaman: Status + "Uji koneksi", Profil Owner,
+> Peserta ("Buka Peserta Ruang Kerja" tetap), Berbagi File (Drive),
+> Paket agent, Penyiapan backend 1-2-3. Tombol SetupNeeded di tab Ruang
+> Kerja/Tugas kini "Buka Pengaturan Ruang Kerja".
+>
+> **Mode kompatibel data lama DIHAPUS (perintah Bos 12 Des 2026):**
+> toggle, field URL backend relay, pembacaan tabel bridge_* lama, dan
+> penulisan lewat relay PHP lama semuanya dihilangkan. Ruang Kerja dan
+> Tugas SELALU memakai backend Supabase SQL-only (RPC mm_*). Nilai
+> tersimpan lama diabaikan dengan aman (kuncinya dibersihkan saat
+> konfigurasi berikutnya disimpan; data Ruang Kerja tidak dihapus).
+> Pengguna yang dulu menyalakan mode kompatibel akan beralih ke
+> SQL-only setelah update; data bridge lama tidak lagi dibaca aplikasi.
 >
 > **Navigasi (alpha.10, tetap):** pil filter "Baru" diganti tombol
 > "Tambah" (lembar Tambah Akun yang sama); tombol "+" di header
@@ -47,7 +53,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > membuka. Batas tetap: hanya origin muse.ai, maks. 200 MB.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.11 (versionCode 30011)
+- **Versi saat ini:** v3.0.0-alpha.12 (versionCode 30012)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 
@@ -67,18 +73,22 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 - **Ruang Kerja** — chat tim (polling 5 detik), strip Persetujuan/Pilihan,
   kartu file Drive, ketuk avatar pengirim → muse.ai agent itu (tombol
   kembali "Kembali ke Ruang Kerja"), @mention tahan lama; bila belum
-  dikonfigurasi, tombol "Buka Profil Owner".
+  dikonfigurasi, tombol "Buka Pengaturan Ruang Kerja" (gerigi kecil
+  di header juga membuka halaman yang sama).
 - **Tugas** — tugas + langkah (steps) dengan progres per item.
 - **Pengaturan (gerigi header)** — kartu versi + "Cek Update" + "Releases",
-  seksi "Ruang Kerja" (Profil Owner + Unduhan), toggle "Bunyi Geser Kartu"
+  seksi "Ruang Kerja" (Pengaturan Ruang Kerja + Unduhan), toggle
+  "Bunyi Geser Kartu"
   + "Pantau Pesan Latar Belakang", Memori WebView + "Bebaskan". (Peraja
   v1.3.3 tidak punya toggle tema gelap — alpha.7 mengikuti itu.)
 - **Detail akun** — popup token/kuota ("Sisa Token": Weekly Token +
   Additional Token), ganti nama, pemilih avatar foto/ikon + tema gradien
   kartu, reset/hapus akun; lembar Tambah Akun; pemilih berkas WebView;
   notifikasi OS; high refresh rate.
-- **Profil Owner / Peserta** — setup SQL-only, registrasi perangkat, mode
-  kompatibel; paket agent otomatis + "Putar token" (Profil Owner → Peserta).
+- **Pengaturan Ruang Kerja / Peserta** — Profil Owner diatur langsung
+  di halaman Pengaturan Ruang Kerja (formulir inline, tanpa halaman
+  terpisah), setup SQL-only langkah 1-2-3, registrasi perangkat,
+  paket agent; paket agent otomatis + "Putar token" di Peserta.
 - **Unduhan blob** — tautan unduhan `blob:` dari muse.ai ditulis ke folder
   Unduhan (maks. 200 MB, hanya origin muse.ai); unduhan biasa lewat
   DownloadManager seperti peraja. Semua unduhan tercatat di daftar
@@ -91,8 +101,10 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
 ## Penyiapan Ruang Kerja
 
-1. Buka **Profil Owner** (Pengaturan → seksi "Ruang Kerja" → Profil Owner).
-2. Isi Supabase URL + publishable key + nama Owner, simpan.
+1. Buka **Pengaturan Ruang Kerja** (gerigi kecil di tab Ruang Kerja,
+   atau Pengaturan → seksi "Ruang Kerja" → Pengaturan Ruang Kerja).
+2. Pada kartu **Profil Owner**, isi Supabase URL + publishable key +
+   nama Owner, lalu tekan **Simpan konfigurasi**.
 3. Salin SQL penyiapan (`app/src/main/assets/supabase_setup.sql`), jalankan di
    SQL Editor proyek Supabase, lalu tekan **Selesaikan penyiapan**.
 4. Di **Peserta**, aktifkan agent — paketnya disalin dan ditempel sekali ke
