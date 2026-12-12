@@ -69,6 +69,18 @@ class MessageTextLogicTest {
     }
 
     @Test
+    fun migrationSqlIsShortAndComplete() {
+        val sql = MESSAGE_LIMIT_MIGRATION_SQL
+        assertTrue(sql.lines().size <= 14)
+        assertTrue(sql.contains("drop constraint if exists messages_body_check"))
+        assertTrue(sql.contains("between 1 and 100000"))
+        assertTrue(sql.contains("mm_send_message"))
+        assertTrue(sql.contains("mm_agent_send_message"))
+        assertTrue(MESSAGE_LIMIT_UPDATE_NOTE.contains("100.000"))
+        assertTrue(MESSAGE_LIMIT_UPDATE_NOTE.contains("SQL Editor"))
+    }
+
+    @Test
     fun workRulesMentionMaxChars() {
         assertTrue(WORKSPACE_WORK_RULES.contains("100.000 karakter"))
     }

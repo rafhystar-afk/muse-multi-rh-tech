@@ -3501,6 +3501,7 @@ fun WorkspaceSettingsScreen(
     var paketNotice by remember { mutableStateOf<String?>(null) }
     var showWorkGuide by remember { mutableStateOf(false) }
     var guideNotice by remember { mutableStateOf<String?>(null) }
+    var migrationNotice by remember { mutableStateOf<String?>(null) }
     var setupNotice by remember { mutableStateOf<String?>(null) }
     var setupError by remember { mutableStateOf<String?>(null) }
 
@@ -4030,6 +4031,45 @@ fun WorkspaceSettingsScreen(
                             )
                         }
                         NoticeError(dark, guideNotice, null)
+                    }
+                }
+            }
+            item {
+                // v4.0.4: batas karakter pesan + SQL migrasi singkat,
+                // agar setiap pengguna bisa mengatur backend-nya
+                // sendiri kapan saja tanpa mencari catatan rilis.
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Batas karakter pesan: 100.000",
+                            "Satu pesan Ruang Kerja maksimal 100.000 " +
+                                "karakter."
+                        )
+                        Text(
+                            "Backend yang dibuat sebelum v4.0.4 masih " +
+                                "berbatas 2.000 karakter. Untuk " +
+                                "menaikkannya, salin SQL migrasi singkat " +
+                                "di bawah ini, tempel di Supabase SQL " +
+                                "Editor proyek Anda, lalu jalankan " +
+                                "(Run) satu kali. Aman dijalankan ulang " +
+                                "dan tidak menghapus data. Instalasi " +
+                                "baru tidak perlu langkah ini.",
+                            color = colors.muted,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            MESSAGE_LIMIT_MIGRATION_SQL,
+                            color = colors.ink,
+                            fontSize = 11.5.sp
+                        )
+                        GhostButton(dark, "Salin SQL migrasi") {
+                            clipboard.setText(
+                                AnnotatedString(MESSAGE_LIMIT_MIGRATION_SQL)
+                            )
+                            migrationNotice = "SQL migrasi tersalin."
+                        }
+                        NoticeError(dark, migrationNotice, null)
                     }
                 }
             }

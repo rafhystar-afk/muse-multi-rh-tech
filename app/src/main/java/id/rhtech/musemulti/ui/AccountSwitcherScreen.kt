@@ -113,6 +113,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -133,6 +134,8 @@ import id.rhtech.musemulti.WorkspaceRecord
 import id.rhtech.musemulti.WorkspaceScreen
 import id.rhtech.musemulti.WorkspaceSettingsScreen
 import id.rhtech.musemulti.palette
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -2781,6 +2784,51 @@ private fun AppUpdateDialog(
                             modifier = Modifier
                                 .verticalScroll(rememberScrollState())
                                 .padding(12.dp)
+                        )
+                    }
+                }
+
+                // v4.0.4: catatan batas pesan + SQL migrasi singkat
+                // dengan tombol salin, agar pengguna bisa mengatur
+                // backend-nya sendiri dari notifikasi pembaruan ini.
+                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.4", updateInfo.latestVersion)) {
+                    val clipboard = LocalClipboardManager.current
+                    var sqlCopied by remember { mutableStateOf(false) }
+                    Text(
+                        text = id.rhtech.musemulti.MESSAGE_LIMIT_UPDATE_NOTE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MuseColors.SurfaceSoft,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                    ) {
+                        Text(
+                            text = id.rhtech.musemulti.MESSAGE_LIMIT_MIGRATION_SQL,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        )
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(
+                            AnnotatedString(
+                                id.rhtech.musemulti.MESSAGE_LIMIT_MIGRATION_SQL
+                            )
+                        )
+                        sqlCopied = true
+                    }) {
+                        Text(
+                            if (sqlCopied) "SQL tersalin" else "Salin SQL",
+                            color = MuseColors.Accent,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

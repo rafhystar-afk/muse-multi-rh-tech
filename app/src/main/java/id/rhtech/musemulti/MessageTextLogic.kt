@@ -84,3 +84,37 @@ internal fun friendlySendError(serverMessage: String, sentLength: Int): String {
         serverMessage
     }
 }
+
+/**
+ * SQL migrasi singkat v4.0.4 untuk backend Ruang Kerja yang sudah
+ * berjalan: menaikkan batas pesan menjadi 100.000 karakter.
+ * Ditampilkan di dialog pembaruan dan Pengaturan Ruang Kerja dengan
+ * tombol salin, agar setiap pengguna bisa mengaturnya sendiri.
+ * Idempoten — aman dijalankan ulang.
+ */
+internal val MESSAGE_LIMIT_MIGRATION_SQL = """
+alter table public.messages drop constraint if exists messages_body_check;
+alter table public.messages add constraint messages_body_check
+    check (char_length(body) between 1 and 100000);
+do ${'$'}${'$'}
+declare f record;
+begin
+    for f in select oid from pg_proc
+        where pronamespace = 'public'::regnamespace
+          and proname in ('mm_send_message', 'mm_agent_send_message') loop
+        execute replace(replace(pg_get_functiondef(f.oid),
+            'between 1 and 2000', 'between 1 and 100000'),
+            '1-2000', '1-100000');
+    end loop;
+end ${'$'}${'$'};
+""".trimIndent()
+
+/** Catatan pembaruan v4.0.4 yang tampil di dialog update. */
+internal const val MESSAGE_LIMIT_UPDATE_NOTE =
+    "Baru di v4.0.4: batas satu pesan Ruang Kerja naik menjadi " +
+        "100.000 karakter. Backend Ruang Kerja yang sudah berjalan " +
+        "perlu migrasi SQL singkat satu kali di Supabase SQL Editor " +
+        "agar batas baru berlaku. Salin SQL di bawah ini, tempel di " +
+        "SQL Editor proyek Supabase Anda, lalu jalankan (Run). " +
+        "Aman dijalankan ulang dan tidak menghapus data. SQL yang " +
+        "sama juga tersedia kapan saja di Pengaturan Ruang Kerja."
