@@ -130,7 +130,11 @@ import com.google.android.gms.common.api.Scope
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.MuseAccount
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -2381,9 +2385,16 @@ fun TasksScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var savingTask by remember { mutableStateOf(false) }
+    var createError by remember { mutableStateOf<String?>(null) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
+    var lastSyncText by remember { mutableStateOf<String?>(null) }
+    var busyAction by remember { mutableStateOf<String?>(null) }
+    var taskPendingDelete by remember { mutableStateOf<TaskRecord?>(null) }
+    var stepPendingDelete by remember { mutableStateOf<StepRecord?>(null) }
     val stepsByTask = remember { mutableStateMapOf<Long, List<StepRecord>>() }
     val stepDrafts = remember { mutableStateMapOf<Long, String>() }
+    val refreshMutex = remember { Mutex() }
 
     LaunchedEffect(pendingCreateTask) {
         if (pendingCreateTask) {
@@ -2392,47 +2403,99 @@ fun TasksScreen(
         }
     }
 
-    suspend fun refresh() {
-        try {
-            tasks = WorkspaceApi.tasks(config, token)
-            members = WorkspaceApi.snapshot(config, token).members
-            error = null
-        } catch (failure: Exception) {
-            error = WorkspaceApi.friendly(failure)
-        } finally {
-            loading = false
+    fun nowText(): String = java.text.SimpleDateFormat(
+        "HH:mm:ss",
+        java.util.Locale("id", "ID")
+    ).format(java.util.Date())
+
+    fun refresh(showLoading: Boolean = false) {
+        scope.launch {
+            // alpha.18: polling 15 detik, refresh manual, dan refresh
+            // setelah aksi diserialkan. Progres langkah semua tugas
+            // dimuat sekaligus agar kartu tidak tampak kosong sebelum
+            // dibuka.
+            refreshMutex.withLock {
+                if (showLoading) loading = true
+                try {
+                    val freshTasks = sortedTasksForDisplay(
+                        WorkspaceApi.tasks(config, token)
+                    )
+                    val freshMembers = WorkspaceApi.snapshot(config, token).members
+                    val freshSteps = freshTasks.map { task ->
+                        async {
+                            task.id to try {
+                                WorkspaceApi.steps(config, token, task.id)
+                            } catch (_: Exception) {
+                                stepsByTask[task.id].orEmpty()
+                            }
+                        }
+                    }.awaitAll().toMap()
+
+                    tasks = freshTasks
+                    members = freshMembers
+                    val liveIds = freshTasks.map { it.id }.toSet()
+                    stepsByTask.keys.retainAll(liveIds)
+                    stepDrafts.keys.retainAll(liveIds)
+                    freshSteps.forEach { (taskId, steps) -> stepsByTask[taskId] = steps }
+                    if (expandedId !in liveIds) expandedId = null
+                    error = null
+                    lastSyncText = nowText()
+                } catch (failure: Exception) {
+                    error = WorkspaceApi.friendly(failure)
+                } finally {
+                    loading = false
+                }
+            }
         }
     }
 
-    suspend fun loadSteps(taskId: Long) {
-        try {
-            stepsByTask[taskId] = WorkspaceApi.steps(config, token, taskId)
-        } catch (failure: Exception) {
-            error = WorkspaceApi.friendly(failure)
+    fun runAction(key: String, block: suspend () -> Unit) {
+        if (busyAction != null) return
+        busyAction = key
+        scope.launch {
+            try {
+                block()
+            } catch (failure: Exception) {
+                error = WorkspaceApi.friendly(failure)
+            } finally {
+                busyAction = null
+                refresh()
+            }
         }
     }
 
     LaunchedEffect(config, token) {
+        refresh(showLoading = true)
         while (true) {
+            delay(15_000L)
             refresh()
-            expandedId?.let { loadSteps(it) }
-            delay(15_000)
         }
     }
 
+    val counts = taskCounts(tasks)
     val shown = tasks.filter { filter == "semua" || it.status == filter }
+    val emptyKind = taskEmptyKind(tasks.size, shown.size, error != null)
+
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        PageTitle(dark, "Tugas", "Progres tersinkron dengan agent")
+        PageTitle(
+            dark,
+            "Tugas",
+            when {
+                loading && tasks.isEmpty() -> "Memuat tugas dari Ruang Kerja…"
+                counts.total == 0 -> "Belum ada tugas di Ruang Kerja"
+                else -> "${counts.berjalan} berjalan • ${counts.antre} antre • ${counts.selesai} selesai"
+            } + (lastSyncText?.let { " • sync $it" } ?: "")
+        )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(
                 listOf(
-                    "semua" to "Semua",
-                    "antre" to "Antre",
-                    "berjalan" to "Berjalan",
-                    "selesai" to "Selesai"
+                    "semua" to "Semua (${counts.total})",
+                    "antre" to "Antre (${counts.antre})",
+                    "berjalan" to "Berjalan (${counts.berjalan})",
+                    "selesai" to "Selesai (${counts.selesai})"
                 )
             ) { (value, label) ->
                 FilterChip(
@@ -2441,231 +2504,351 @@ fun TasksScreen(
                     label = { Text(label) }
                 )
             }
-        }
-        if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = colors.navy)
+            item(key = "refresh_tasks") {
+                FilterChip(
+                    selected = false,
+                    enabled = !loading,
+                    onClick = { refresh(showLoading = tasks.isEmpty()) },
+                    label = { Text("Muat ulang") }
+                )
             }
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    NavyButton(dark, "+ Tugas baru") { creating = true }
+        }
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 112.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "create_task") {
+                NavyButton(dark, "+ Buat tugas") {
+                    createError = null
+                    creating = true
                 }
-                error?.let { text ->
-                    item { Text(text, color = colors.red, fontWeight = FontWeight.SemiBold) }
-                }
-                if (shown.isEmpty()) {
-                    item {
-                        NovuCard(dark) {
-                            Text("Belum ada tugas pada filter ini.", color = colors.muted)
-                        }
-                    }
-                }
-                items(shown, key = { it.id }) { task ->
-                    val owner = members.firstOrNull { it.id == task.ownerMemberId }
-                    val steps = stepsByTask[task.id].orEmpty()
-                    val doneSteps = steps.count { it.isDone }
-                    NovuCard(dark) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.Top) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        task.title,
-                                        color = colors.ink,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
-                                    if (task.detail.isNotBlank()) {
-                                        Text(task.detail, color = colors.muted, fontSize = 13.sp)
-                                    }
-                                    Text(
-                                        "Pemilik: ${owner?.displayName ?: task.ownerMemberId}",
-                                        color = colors.muted,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                Pill(
-                                    dark,
-                                    task.status.replaceFirstChar {
-                                        it.titlecase(Locale.ROOT)
-                                    },
-                                    fill = when (task.status) {
-                                        "selesai" -> colors.softGreen
-                                        "berjalan" -> colors.lightBlue
-                                        else -> colors.softAmber
-                                    },
-                                    ink = when (task.status) {
-                                        "selesai" -> colors.green
-                                        "berjalan" -> colors.navy
-                                        else -> colors.amber
-                                    }
-                                )
-                            }
-                            if (expandedId == task.id && steps.isNotEmpty()) {
+            }
+
+            error?.let { message ->
+                item(key = "tasks_error") {
+                    NovuCard(dark, fill = colors.softRed) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (tasks.isEmpty()) {
+                                    "Tugas gagal dimuat"
+                                } else {
+                                    "Pembaruan tugas gagal"
+                                },
+                                color = colors.red,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(message, color = colors.red, fontSize = 13.sp)
+                            if (tasks.isNotEmpty()) {
                                 Text(
-                                    "Langkah $doneSteps/${steps.size} selesai",
-                                    color = colors.green,
-                                    fontWeight = FontWeight.Bold,
+                                    "Daftar di bawah adalah data sync terakhir.",
+                                    color = colors.red,
                                     fontSize = 13.sp
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("antre", "berjalan", "selesai").forEach { status ->
-                                    FilterChip(
-                                        selected = task.status == status,
-                                        onClick = {
-                                            scope.launch {
-                                                try {
+                            TextButton(onClick = {
+                                refresh(showLoading = tasks.isEmpty())
+                            }) { Text("Coba lagi") }
+                        }
+                    }
+                }
+            }
+
+            when {
+                loading && tasks.isEmpty() && error == null -> {
+                    item(key = "tasks_loading") {
+                        NovuCard(dark) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    color = colors.navy,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "Memuat tugas dan langkah dari backend…",
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                    }
+                }
+
+                emptyKind != TaskEmptyKind.NONE -> {
+                    item(key = "tasks_empty_${emptyKind.name}") {
+                        NovuCard(dark) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    when (emptyKind) {
+                                        TaskEmptyKind.BACKEND_EMPTY -> "Belum ada tugas"
+                                        TaskEmptyKind.FILTER_EMPTY ->
+                                            "Tidak ada tugas pada filter ini"
+                                        TaskEmptyKind.LOAD_ERROR ->
+                                            "Daftar tugas belum bisa ditampilkan"
+                                        TaskEmptyKind.NONE -> ""
+                                    },
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    when (emptyKind) {
+                                        TaskEmptyKind.BACKEND_EMPTY ->
+                                            "Backend Ruang Kerja saat ini memang kosong. " +
+                                                "Buat tugas pertama, pilih penanggung jawab, " +
+                                                "lalu tambahkan langkah-langkahnya."
+                                        TaskEmptyKind.FILTER_EMPTY ->
+                                            "Ada ${tasks.size} tugas di Ruang Kerja, tetapi " +
+                                                "tidak ada yang berstatus " +
+                                                filter.replaceFirstChar {
+                                                    it.titlecase(Locale.ROOT)
+                                                } + "."
+                                        TaskEmptyKind.LOAD_ERROR ->
+                                            "Ini bukan berarti tugas kosong; koneksi/backend " +
+                                                "gagal dibaca. Coba muat ulang."
+                                        TaskEmptyKind.NONE -> ""
+                                    },
+                                    color = colors.muted,
+                                    fontSize = 13.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (emptyKind == TaskEmptyKind.FILTER_EMPTY) {
+                                        OutlinedButton(onClick = { filter = "semua" }) {
+                                            Text("Lihat semua")
+                                        }
+                                    }
+                                    if (emptyKind == TaskEmptyKind.LOAD_ERROR) {
+                                        Button(onClick = {
+                                            refresh(showLoading = true)
+                                        }) { Text("Muat ulang") }
+                                    } else {
+                                        Button(onClick = {
+                                            createError = null
+                                            creating = true
+                                        }) { Text("Buat tugas") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    items(shown, key = { it.id }) { task ->
+                        val owner = members.firstOrNull { it.id == task.ownerMemberId }
+                        val steps = stepsByTask[task.id].orEmpty()
+                        val doneSteps = steps.count { it.isDone }
+                        NovuCard(dark) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            task.title,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                        if (task.detail.isNotBlank()) {
+                                            Text(
+                                                task.detail,
+                                                color = colors.muted,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                        Text(
+                                            "Penanggung jawab: " +
+                                                (owner?.displayName ?: task.ownerMemberId),
+                                            color = colors.muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Pill(
+                                        dark,
+                                        task.status.replaceFirstChar {
+                                            it.titlecase(Locale.ROOT)
+                                        },
+                                        fill = when (task.status) {
+                                            "selesai" -> colors.softGreen
+                                            "berjalan" -> colors.lightBlue
+                                            else -> colors.softAmber
+                                        },
+                                        ink = when (task.status) {
+                                            "selesai" -> colors.green
+                                            "berjalan" -> colors.navy
+                                            else -> colors.amber
+                                        }
+                                    )
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (steps.isEmpty()) {
+                                                "Belum ada langkah"
+                                            } else {
+                                                "Langkah $doneSteps/${steps.size} selesai"
+                                            },
+                                            color = colors.muted,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "${(taskProgressFraction(doneSteps, steps.size) * 100).toInt()}%",
+                                            color = colors.navy,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            taskProgressFraction(doneSteps, steps.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = colors.navy,
+                                        trackColor = colors.lightBlue
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("antre", "berjalan", "selesai").forEach { status ->
+                                        FilterChip(
+                                            selected = task.status == status,
+                                            enabled = busyAction == null,
+                                            onClick = {
+                                                runAction("status-${task.id}") {
                                                     WorkspaceApi.updateTask(
                                                         config, token, task.id, status
                                                     )
-                                                    refresh()
-                                                } catch (failure: Exception) {
-                                                    error = WorkspaceApi.friendly(failure)
                                                 }
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                status.replaceFirstChar {
-                                                    it.titlecase(Locale.ROOT)
-                                                }
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
-                                    onClick = {
-                                        if (expandedId == task.id) {
-                                            expandedId = null
-                                        } else {
-                                            expandedId = task.id
-                                            scope.launch { loadSteps(task.id) }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        if (expandedId == task.id) {
-                                            Icons.Filled.ExpandLess
-                                        } else {
-                                            Icons.Filled.ExpandMore
-                                        },
-                                        contentDescription = null
-                                    )
-                                    Text("Langkah")
-                                }
-                                Spacer(Modifier.weight(1f))
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            try {
-                                                WorkspaceApi.deleteTask(config, token, task.id)
-                                                refresh()
-                                            } catch (failure: Exception) {
-                                                error = WorkspaceApi.friendly(failure)
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = "Hapus tugas",
-                                        tint = colors.red
-                                    )
-                                }
-                            }
-                            if (expandedId == task.id) {
-                                steps.forEach { step ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = step.isDone,
-                                            onCheckedChange = { checked ->
-                                                scope.launch {
-                                                    try {
-                                                        WorkspaceApi.toggleStep(
-                                                            config, token, step.stepId, checked
-                                                        )
-                                                        loadSteps(task.id)
-                                                    } catch (failure: Exception) {
-                                                        error = WorkspaceApi.friendly(failure)
+                                            },
+                                            label = {
+                                                Text(
+                                                    status.replaceFirstChar {
+                                                        it.titlecase(Locale.ROOT)
                                                     }
-                                                }
+                                                )
                                             }
                                         )
-                                        Text(
-                                            step.label,
-                                            color = colors.ink,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    try {
-                                                        WorkspaceApi.deleteStep(
-                                                            config, token, step.stepId
-                                                        )
-                                                        loadSteps(task.id)
-                                                    } catch (failure: Exception) {
-                                                        error =
-                                                            WorkspaceApi.friendly(failure)
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Close,
-                                                contentDescription = "Hapus langkah",
-                                                tint = colors.red
-                                            )
-                                        }
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f)) {
-                                        TextFieldBox(
-                                            dark,
-                                            stepDrafts[task.id].orEmpty(),
-                                            { stepDrafts[task.id] = it },
-                                            "Langkah baru"
+                                    TextButton(
+                                        onClick = {
+                                            expandedId = if (expandedId == task.id) {
+                                                null
+                                            } else {
+                                                task.id
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            if (expandedId == task.id) {
+                                                Icons.Filled.ExpandLess
+                                            } else {
+                                                Icons.Filled.ExpandMore
+                                            },
+                                            contentDescription = null
+                                        )
+                                        Text("Langkah")
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(
+                                        enabled = busyAction == null,
+                                        onClick = { taskPendingDelete = task }
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Hapus tugas",
+                                            tint = colors.red
                                         )
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.navy,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clickable {
-                                                val title = stepDrafts[task.id]
-                                                    .orEmpty().trim()
-                                                if (title.isNotEmpty()) {
-                                                    scope.launch {
-                                                        try {
-                                                            WorkspaceApi.createStep(
-                                                                config, token, task.id, title
-                                                            )
-                                                            stepDrafts[task.id] = ""
-                                                            loadSteps(task.id)
-                                                        } catch (failure: Exception) {
-                                                            error =
-                                                                WorkspaceApi.friendly(failure)
-                                                        }
+                                }
+                                if (expandedId == task.id) {
+                                    if (steps.isEmpty()) {
+                                        Text(
+                                            "Belum ada langkah. Tambahkan langkah pertama di bawah.",
+                                            color = colors.muted,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    steps.forEach { step ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(
+                                                checked = step.isDone,
+                                                enabled = busyAction == null,
+                                                onCheckedChange = { checked ->
+                                                    runAction("step-${step.stepId}") {
+                                                        WorkspaceApi.toggleStep(
+                                                            config, token, step.stepId, checked
+                                                        )
                                                     }
                                                 }
-                                            },
-                                        contentColor = Color.White
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Filled.Add,
-                                                contentDescription = "Tambah langkah"
                                             )
+                                            Text(
+                                                step.label,
+                                                color = if (step.isDone) colors.muted else colors.ink,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                enabled = busyAction == null,
+                                                onClick = { stepPendingDelete = step }
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Close,
+                                                    contentDescription = "Hapus langkah",
+                                                    tint = colors.red
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) {
+                                            TextFieldBox(
+                                                dark,
+                                                stepDrafts[task.id].orEmpty(),
+                                                { stepDrafts[task.id] = it },
+                                                "Langkah baru"
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (
+                                                busyAction == null &&
+                                                stepDrafts[task.id].orEmpty().isNotBlank()
+                                            ) {
+                                                colors.navy
+                                            } else {
+                                                colors.muted
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clickable(
+                                                    enabled = busyAction == null &&
+                                                        stepDrafts[task.id]
+                                                            .orEmpty().isNotBlank()
+                                                ) {
+                                                    val title = stepDrafts[task.id]
+                                                        .orEmpty().trim()
+                                                    runAction("add-step-${task.id}") {
+                                                        WorkspaceApi.createStep(
+                                                            config, token, task.id, title
+                                                        )
+                                                        stepDrafts[task.id] = ""
+                                                    }
+                                                },
+                                            contentColor = Color.White
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Filled.Add,
+                                                    contentDescription = "Tambah langkah"
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2700,17 +2883,66 @@ fun TasksScreen(
         TaskDialog(
             dark = dark,
             owners = ownerChoices,
-            onDismiss = { creating = false },
+            saving = savingTask,
+            saveError = createError,
+            onDismiss = { if (!savingTask) creating = false },
             onSave = { title, detail, ownerId ->
-                creating = false
-                scope.launch {
-                    try {
-                        WorkspaceApi.createTask(config, token, title, detail, ownerId)
-                        refresh()
-                    } catch (failure: Exception) {
-                        error = WorkspaceApi.friendly(failure)
+                if (!savingTask) {
+                    savingTask = true
+                    createError = null
+                    scope.launch {
+                        try {
+                            WorkspaceApi.createTask(config, token, title, detail, ownerId)
+                            savingTask = false
+                            creating = false
+                            filter = "semua"
+                            refresh()
+                        } catch (failure: Exception) {
+                            savingTask = false
+                            createError = WorkspaceApi.friendly(failure)
+                        }
                     }
                 }
+            }
+        )
+    }
+
+    taskPendingDelete?.let { task ->
+        AlertDialog(
+            onDismissRequest = { taskPendingDelete = null },
+            title = { Text("Hapus tugas?") },
+            text = {
+                Text("“${task.title}” dan semua langkahnya akan dihapus permanen.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    taskPendingDelete = null
+                    runAction("delete-task-${task.id}") {
+                        WorkspaceApi.deleteTask(config, token, task.id)
+                    }
+                }) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskPendingDelete = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    stepPendingDelete?.let { step ->
+        AlertDialog(
+            onDismissRequest = { stepPendingDelete = null },
+            title = { Text("Hapus langkah?") },
+            text = { Text("Langkah “${step.label}” akan dihapus permanen.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    stepPendingDelete = null
+                    runAction("delete-step-${step.stepId}") {
+                        WorkspaceApi.deleteStep(config, token, step.stepId)
+                    }
+                }) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { stepPendingDelete = null }) { Text("Batal") }
             }
         )
     }
@@ -2720,12 +2952,23 @@ fun TasksScreen(
 private fun TaskDialog(
     dark: Boolean,
     owners: List<MemberRecord>,
+    saving: Boolean = false,
+    saveError: String? = null,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
-    var ownerId by remember(owners) { mutableStateOf(owners.firstOrNull()?.id.orEmpty()) }
+    // alpha.18: jangan kunci pilihan pemilik ke identitas list owners.
+    // Polling membuat list baru tiap 15 detik dan sebelumnya dapat
+    // mengembalikan pilihan pengguna ke pemilik pertama saat dialog
+    // masih terbuka.
+    var ownerId by remember { mutableStateOf(owners.firstOrNull()?.id.orEmpty()) }
+    LaunchedEffect(owners.map { it.id }) {
+        if (ownerId.isBlank() || owners.none { it.id == ownerId }) {
+            ownerId = owners.firstOrNull()?.id.orEmpty()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tugas baru") },
@@ -2737,7 +2980,14 @@ private fun TaskDialog(
                     "Rincian",
                     singleLine = false
                 )
-                Text("Pemilik", fontWeight = FontWeight.Bold)
+                saveError?.let { message ->
+                    Text(
+                        message,
+                        color = palette(dark).red,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text("Penanggung jawab", fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(owners, key = { it.id }) { owner ->
                         FilterChip(
@@ -2756,12 +3006,12 @@ private fun TaskDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = title.isNotBlank() && ownerId.isNotBlank(),
+                enabled = !saving && title.isNotBlank() && ownerId.isNotBlank(),
                 onClick = { onSave(title.trim(), detail.trim(), ownerId) }
-            ) { Text("Simpan") }
+            ) { Text(if (saving) "Menyimpan…" else "Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(enabled = !saving, onClick = onDismiss) { Text("Batal") }
         }
     )
 }

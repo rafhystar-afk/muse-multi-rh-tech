@@ -47,6 +47,7 @@ fun MonitorPage(
     telemetry: HomeTelemetry,
     dailyActivity: List<DailyActivityPoint>,
     warmAccountIds: Set<String>,
+    cookieAccountIds: Set<String> = emptySet(),
     onRefreshTelemetry: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
@@ -55,7 +56,12 @@ fun MonitorPage(
 ) {
     val weekTotal = remember(dailyActivity) { dailyActivity.sumOf { it.count } }
     val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
-    val syncedCount = remember(accounts) { accounts.count { it.usageQuota != null } }
+    val syncedCount = remember(accounts) {
+        accounts.count {
+            it.usageQuota?.weeklyUsedPercent != null ||
+                it.usageQuota?.additionalUsedPercent != null
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -95,7 +101,7 @@ fun MonitorPage(
                                 color = MuseColors.TextSecondary
                             )
                             Text(
-                                text = telemetry.lastUpdatedText,
+                                text = "Diperbarui ${telemetry.lastUpdatedText}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MuseColors.TextMuted
                             )
@@ -134,11 +140,23 @@ fun MonitorPage(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val ramDots = ((telemetry.deviceRamPercent / 100f) * 15f).toInt().coerceIn(1, 15)
-                            val storageRatio = (telemetry.profileStorageBytes.toFloat() / (256f * 1024f * 1024f)).coerceIn(0.08f, 1f)
-                            val storageDots = (storageRatio * 15f).toInt().coerceIn(1, 15)
-                            val heapRatio = (telemetry.appHeapUsedMb.toFloat() / telemetry.appHeapMaxMb.coerceAtLeast(1)).coerceIn(0.08f, 1f)
-                            val heapDots = (heapRatio * 15f).toInt().coerceIn(1, 15)
+                            // alpha.18: titik metrik jujur. Nol tidak
+                            // lagi digambar seolah terisi, dan data
+                            // profil tidak memakai penyebut karangan
+                            // 256 MB; titiknya relatif terhadap ruang
+                            // data yang masih bebas + data profil.
+                            val ramDots = metricFilledDots(telemetry.deviceRamPercent / 100f)
+                            val freeBytes = (telemetry.deviceFreeGb * 1024f * 1024f * 1024f).toLong()
+                            val storageRatio = if (telemetry.profileStorageBytes + freeBytes > 0L) {
+                                telemetry.profileStorageBytes.toFloat() /
+                                    (telemetry.profileStorageBytes + freeBytes).toFloat()
+                            } else {
+                                0f
+                            }
+                            val storageDots = metricFilledDots(storageRatio)
+                            val heapRatio = telemetry.appHeapUsedMb.toFloat() /
+                                telemetry.appHeapMaxMb.coerceAtLeast(1)
+                            val heapDots = metricFilledDots(heapRatio)
 
                             DotMetricColumn(
                                 icon = Icons.Rounded.Memory,
@@ -148,18 +166,27 @@ fun MonitorPage(
                             )
                             DotMetricColumn(
                                 icon = Icons.Rounded.Storage,
-                                value = formatBytes(telemetry.profileStorageBytes),
+                                value = "${formatBytes(telemetry.profileStorageBytes)} profil",
                                 filledDots = storageDots,
                                 modifier = Modifier.weight(1f)
                             )
                             DotMetricColumn(
                                 icon = Icons.Rounded.Language,
-                                value = "${telemetry.appHeapUsedMb} MB App",
+                                value = "${telemetry.appHeapUsedMb}/${telemetry.appHeapMaxMb} MB heap",
                                 filledDots = heapDots,
                                 onClick = onRefreshTelemetry,
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        Text(
+                            text = "RAM HP ${"%.1f".format(telemetry.deviceRamUsedGb)}/" +
+                                "${"%.1f".format(telemetry.deviceRamTotalGb)} GB • " +
+                                "ruang bebas ${"%.1f".format(telemetry.deviceFreeGb)} GB • " +
+                                "WebView ${telemetry.webViewVersion}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextMuted
+                        )
                     }
                 }
             }
@@ -204,7 +231,7 @@ fun MonitorPage(
                                 color = MuseColors.AccentSoft
                             ) {
                                 Text(
-                                    text = "$weekTotal sesi",
+                                    text = "$weekTotal kali dibuka",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MuseColors.AccentText,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -213,6 +240,16 @@ fun MonitorPage(
                         }
 
                         CapsuleBarChart(dailyActivity = dailyActivity)
+
+                        Text(
+                            text = if (weekTotal == 0) {
+                                "Belum ada akun yang dibuka dalam 7 hari terakhir."
+                            } else {
+                                "Dihitung dari setiap akun yang dibuka di aplikasi ini, bukan pesan Ruang Kerja."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextMuted
+                        )
                     }
                 }
             }
@@ -332,6 +369,14 @@ fun MonitorPage(
                                                 }
                                                 val stateText = buildString {
                                                     append(if (isWarm) "Aktif di RAM" else "Standby")
+                                                    append(
+                                                        if (account.id in cookieAccountIds) {
+                                                            " • cookie tersimpan"
+                                                        } else {
+                                                            " • belum ada cookie"
+                                                        }
+                                                    )
+                                                    if (!isWarm) append(" • ${account.lastOpenedText}")
                                                     if (!account.vmState.isNullOrBlank()) append(" • VM ${account.vmState}")
                                                     if (account.sessionExpired) append(" • Kedaluwarsa")
                                                 }
@@ -351,7 +396,7 @@ fun MonitorPage(
                                             color = if (isWarm) MuseColors.AccentSoft else MuseColors.SurfaceWhite
                                         ) {
                                             Text(
-                                                text = if (isWarm) "Sync" else "Buka",
+                                                text = if (isWarm) "Sync kuota" else "Buka",
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isWarm) MuseColors.AccentText else MuseColors.TextPrimary,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -424,9 +469,19 @@ fun MonitorPage(
                                                 color = MuseColors.StatusInfoText
                                             )
                                         }
+
+                                        Text(
+                                            text = quotaFreshnessLabel(
+                                                syncedAtEpochMs = quota.syncedAtEpochMs,
+                                                syncedAtText = quota.syncedAtText,
+                                                nowEpochMs = System.currentTimeMillis()
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                                            color = MuseColors.TextMuted
+                                        )
                                     } else {
                                         Text(
-                                            text = "Kuota belum tersinkron. Tekan ${if (isWarm) "Sync" else "Buka"} setelah login muse.ai.",
+                                            text = "Kuota belum tersinkron. Tekan ${if (isWarm) "Sync kuota" else "Buka"} setelah login muse.ai.",
                                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                             color = MuseColors.TextMuted
                                         )
@@ -520,7 +575,7 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
     ) {
         dailyActivity.forEachIndexed { index, point ->
             val isToday = index == dailyActivity.lastIndex
-            val fraction = if (point.count == 0) 0.16f else (point.count.toFloat() / maxCount).coerceIn(0.26f, 1f)
+            val fraction = if (point.count == 0) 0.03f else (point.count.toFloat() / maxCount).coerceIn(0.12f, 1f)
             val animatedHeight by animateFloatAsState(
                 targetValue = fraction,
                 animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),

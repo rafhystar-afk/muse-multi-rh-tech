@@ -4,6 +4,23 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
+> **v3.0.0-alpha.18 — audit Sesi, Monitor/RAM, dan Tugas.**
+> Halaman Tugas kini membedakan backend yang memang kosong, filter
+> kosong, dan gagal muat; menampilkan ringkasan status, progres
+> langkah pada setiap kartu, waktu sync, serta tombol Muat ulang dan
+> Buat tugas yang jelas. Dialog buat tugas tidak lagi kehilangan
+> draf bila penyimpanan gagal, pilihan penanggung jawab stabil saat
+> polling, dan hapus tugas/langkah meminta konfirmasi.
+>
+> **Sesi dan Monitor tidak lagi membeku:** cookie profil diperiksa
+> berkala, latensi muse.ai di-probe ulang tiap 30 detik, durasi
+> tab di RAM berjalan dari waktu tab benar-benar hangat, dan semua
+> profil tampil dengan status cookie. Titik metrik RAM/heap/data
+> profil dibuat jujur, aktivitas 7 hari disebut "kali dibuka", dan
+> kartu kuota menampilkan waktu sync agar data lama tidak tampak
+> live. Reset sesi membersihkan statistik/status lama. Tanpa SQL
+> rerun — backend tidak berubah.
+>
 > **v3.0.0-alpha.17 — atur urutan kartu + lonceng keputusan.**
 > Di grid "SEMUA KARTU" Beranda, tahan kartu untuk mengangkatnya,
 > geser ke posisi baru (kartu lain bergeser menunjukkan slot
@@ -142,7 +159,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.17 (versionCode 30017)
+- **Versi saat ini:** v3.0.0-alpha.18 (versionCode 30018)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

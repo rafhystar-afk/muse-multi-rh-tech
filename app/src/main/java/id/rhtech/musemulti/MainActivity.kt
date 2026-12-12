@@ -42,6 +42,8 @@ import id.rhtech.musemulti.ui.CardSoundEffects
 import id.rhtech.musemulti.ui.DailyActivityPoint
 import id.rhtech.musemulti.ui.HomeTab
 import id.rhtech.musemulti.ui.HomeTelemetry
+import id.rhtech.musemulti.ui.resetAccountSessionState
+import id.rhtech.musemulti.ui.shouldProbeTelemetry
 import id.rhtech.musemulti.ui.MuseAccount
 import id.rhtech.musemulti.ui.MuseUsageQuota
 import id.rhtech.musemulti.ui.MuseVaultTheme
@@ -151,10 +153,13 @@ class MainActivity : ComponentActivity() {
     private var dailyActivity by mutableStateOf<List<DailyActivityPoint>>(emptyList())
     private var cookieAccountIds by mutableStateOf<Set<String>>(emptySet())
     private var warmAccountIds by mutableStateOf<Set<String>>(emptySet())
+    private var warmSinceElapsedMs by mutableStateOf<Map<String, Long>>(emptyMap())
+    private var telemetryRefreshJob: kotlinx.coroutines.Job? = null
+    private var lastTelemetryProbeElapsedMs: Long = 0L
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.17")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.18")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -225,11 +230,27 @@ class MainActivity : ComponentActivity() {
                     configureSystemBars(isHome = activeAccountId == null, homeTab = selectedHomeTab)
                     if (activeAccountId == null) {
                         val isTelemetryTab = selectedHomeTab == HomeTab.MONITOR || selectedHomeTab == HomeTab.SESSIONS
-                        refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
+                        // alpha.18: cookie + aktivitas ikut disegarkan
+                        // berkala; latensi jaringan di-probe ulang tiap
+                        // 30 detik agar Monitor/Sesi tidak membeku pada
+                        // angka pertama sejak halaman dibuka.
+                        refreshTelemetry(
+                            probeNetwork = shouldProbeTelemetry(
+                                SystemClock.elapsedRealtime(),
+                                lastTelemetryProbeElapsedMs
+                            ),
+                            checkCookies = true
+                        )
                         if (isTelemetryTab) {
                             while (activeAccountId == null && (selectedHomeTab == HomeTab.MONITOR || selectedHomeTab == HomeTab.SESSIONS)) {
                                 delay(5000L)
-                                refreshTelemetry(probeNetwork = false, checkCookies = false)
+                                refreshTelemetry(
+                                    probeNetwork = shouldProbeTelemetry(
+                                        SystemClock.elapsedRealtime(),
+                                        lastTelemetryProbeElapsedMs
+                                    ),
+                                    checkCookies = true
+                                )
                             }
                         }
                     }
@@ -252,6 +273,7 @@ class MainActivity : ComponentActivity() {
                         telemetry = telemetry,
                         dailyActivity = dailyActivity,
                         warmAccountIds = warmAccountIds,
+                        warmSinceElapsedMs = warmSinceElapsedMs,
                         cookieAccountIds = cookieAccountIds,
                         onHomeTabSelected = { selectedHomeTab = it },
                         onFilterSelected = { selectedFilter = it },
@@ -501,8 +523,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshTelemetry(probeNetwork: Boolean, checkCookies: Boolean = true) {
-        lifecycleScope.launch {
+        // alpha.18: jangan tumpuk refresh telemetri. Loop 5 detik,
+        // resume, dan tombol manual sebelumnya dapat berjalan bersamaan
+        // dan saling menimpa hasil.
+        if (telemetryRefreshJob?.isActive == true) return
+        telemetryRefreshJob = lifecycleScope.launch {
             warmAccountIds = webViewManager.warmAccountIds
+            warmSinceElapsedMs = webViewManager.warmSinceElapsedMs
             val detectedCookies = if (checkCookies) {
                 webViewManager.accountsWithCookies(accounts.map { it.id }).also {
                     cookieAccountIds = it
@@ -525,8 +552,11 @@ class MainActivity : ComponentActivity() {
             telemetry = if (probeNetwork) snapshot.copy(isProbing = true) else snapshot
 
             if (probeNetwork) {
+                lastTelemetryProbeElapsedMs = SystemClock.elapsedRealtime()
                 telemetry = telemetryCollector.probeMuseEndpoint(telemetry)
             }
+            warmAccountIds = webViewManager.warmAccountIds
+            warmSinceElapsedMs = webViewManager.warmSinceElapsedMs
         }
     }
 
@@ -682,16 +712,11 @@ class MainActivity : ComponentActivity() {
         }
         webViewManager.resetOrDeleteProfile(account.id)
         warmAccountIds = webViewManager.warmAccountIds
+        // alpha.18: reset sesi juga membersihkan statistik/status
+        // lama; sebelumnya openCount, durasi, VM, kedaluwarsa, dan
+        // lencana tetap tampil seolah sesi lama masih hidup.
         val updated = accounts.map { item ->
-            if (item.id == account.id) {
-                item.copy(
-                    status = AccountStatus.NEW,
-                    lastOpenedText = "Sesi direset",
-                    usageQuota = null
-                )
-            } else {
-                item
-            }
+            if (item.id == account.id) resetAccountSessionState(item) else item
         }
         accounts = updated
         accountRepository.saveAccounts(updated)

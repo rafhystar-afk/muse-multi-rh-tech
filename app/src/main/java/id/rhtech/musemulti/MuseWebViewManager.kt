@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +49,10 @@ class MuseWebViewManager {
     // (alpha.16); hanya satu yang ditahan, permintaan baru menolak lama.
     private var pendingMicRequest: PermissionRequest? = null
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
+    // alpha.18: waktu WebView mulai hangat di RAM (elapsedRealtime),
+    // agar halaman Sesi menampilkan durasi RAM yang benar-benar
+    // berjalan, bukan total durasi foreground lama yang membeku.
+    private val warmSinceElapsedMsById = mutableMapOf<String, Long>()
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
     private val syncFailedCallbacks = mutableMapOf<String, () -> Unit>()
@@ -93,6 +98,9 @@ class MuseWebViewManager {
 
     val warmCount: Int
         get() = cachedWebViews.size
+
+    val warmSinceElapsedMs: Map<String, Long>
+        get() = warmSinceElapsedMsById.filterKeys { it in cachedWebViews }
 
     fun accountsWithCookies(accountIds: List<String>): Set<String> {
         if (!isMultiProfileSupported) return emptySet()
@@ -310,6 +318,7 @@ class MuseWebViewManager {
         }
 
         cachedWebViews[account.id] = webView
+        warmSinceElapsedMsById[account.id] = SystemClock.elapsedRealtime()
         return webView
     }
 
@@ -490,6 +499,7 @@ class MuseWebViewManager {
         usageCallbacks.remove(profileId)
         syncFailedCallbacks.remove(profileId)
         rendererGoneCallbacks.remove(profileId)
+        warmSinceElapsedMsById.remove(profileId)
         val webView = cachedWebViews.remove(profileId) ?: return
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
