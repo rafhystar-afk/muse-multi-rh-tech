@@ -102,6 +102,7 @@ import id.rhtech.musemulti.TasksScreen
 import id.rhtech.musemulti.TeamStore
 import id.rhtech.musemulti.WorkspaceRecord
 import id.rhtech.musemulti.WorkspaceScreen
+import id.rhtech.musemulti.WorkspaceSettingsScreen
 import id.rhtech.musemulti.palette
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -145,7 +146,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.10",
+    installedVersion: String = "3.0.0-alpha.11",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -181,18 +182,22 @@ fun AccountSwitcherScreen(
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     // Overlay halaman tim (alpha.10): Profil Owner, Peserta, Unduhan —
-    // dirender di atas nav agar menutup seluruh layar.
+    // dirender di atas nav agar menutup seluruh layar. Alpha.11 menambah
+    // Pengaturan Ruang Kerja (hub persiapan, dibuka dari gerigi kecil di
+    // header tab Ruang Kerja / seksi Ruang Kerja di Pengaturan).
     var showOwner by remember { mutableStateOf(false) }
     var showParticipants by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    var showWorkspaceSettings by remember { mutableStateOf(false) }
 
     // Tombol back sistem menutup overlay dulu (paling atas dulu),
     // bukan keluar aplikasi.
-    BackHandler(enabled = showOwner || showParticipants || showDownloads) {
+    BackHandler(enabled = showOwner || showParticipants || showDownloads || showWorkspaceSettings) {
         when {
             showDownloads -> showDownloads = false
             showParticipants -> showParticipants = false
             showOwner -> showOwner = false
+            showWorkspaceSettings -> showWorkspaceSettings = false
         }
     }
 
@@ -265,10 +270,11 @@ fun AccountSwitcherScreen(
                         onToggleCardSound = onToggleCardSound,
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
-                        // Seksi "Ruang Kerja" di Pengaturan (alpha.10).
+                        // Seksi "Ruang Kerja" di Pengaturan (alpha.10; alpha.11:
+                        // tombol utama membuka hub Pengaturan Ruang Kerja).
                         showTeamSection = teamStore != null,
                         workspaceReady = workspaceConfig?.ready == true,
-                        onOpenOwner = { showOwner = true },
+                        onOpenWorkspaceSettings = { showWorkspaceSettings = true },
                         onOpenDownloads = { showDownloads = true }
                     )
 
@@ -285,7 +291,10 @@ fun AccountSwitcherScreen(
                                 config = workspaceConfig,
                                 accounts = accounts,
                                 onOpenOwner = { showOwner = true },
-                                onOpenAccount = onOpenWorkspaceAccount
+                                onOpenAccount = onOpenWorkspaceAccount,
+                                // Gerigi kecil di header Ruang Kerja
+                                // (alpha.11) -> hub Pengaturan Ruang Kerja.
+                                onOpenWorkspaceSettings = { showWorkspaceSettings = true }
                             )
                         }
                     }
@@ -365,6 +374,30 @@ fun AccountSwitcherScreen(
                         .background(MuseColors.CanvasBg)
                 ) {
                     DownloadsScreen(onBack = { showDownloads = false })
+                }
+            }
+            // Hub Pengaturan Ruang Kerja (alpha.11): dibuka dari gerigi
+            // kecil di header tab Ruang Kerja atau seksi Ruang Kerja di
+            // Pengaturan; Profil Owner/Peserta dibuka DI ATAS hub ini
+            // (tombol back menutup yang paling atas dulu, lalu kembali
+            // ke hub). Jalur simpan sama dengan Profil Owner
+            // (onWorkspaceConfigChange).
+            if (showWorkspaceSettings && teamStore != null && workspaceConfig != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette(false).canvas)
+                ) {
+                    WorkspaceSettingsScreen(
+                        dark = false,
+                        store = teamStore,
+                        accounts = accounts,
+                        config = workspaceConfig,
+                        onBack = { showWorkspaceSettings = false },
+                        onSaveConfig = onWorkspaceConfigChange,
+                        onOpenOwner = { showOwner = true },
+                        onOpenParticipants = { showParticipants = true }
+                    )
                 }
             }
         }

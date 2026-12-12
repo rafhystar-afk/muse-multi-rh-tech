@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -299,6 +300,16 @@ private fun openUrl(context: android.content.Context, url: String) {
     }
 }
 
+/** Bangun SQL penyiapan dari aset + hash rahasia bootstrap (SATU
+ *  implementasi, dipakai Profil Owner dan Pengaturan Ruang Kerja —
+ *  v3.0.0-alpha.11). Null bila rahasia tidak dapat dibuat. */
+private fun buildSetupSql(context: android.content.Context, store: TeamStore): String? {
+    val secret = store.bootstrapSecret(create = true) ?: return null
+    return context.assets.open("supabase_setup.sql")
+        .bufferedReader().use { it.readText() }
+        .replace("__BOOTSTRAP_HASH__", TeamStore.sha256Hex(secret))
+}
+
 private fun agentPacket(
     config: WorkspaceRecord,
     account: MuseAccount,
@@ -358,11 +369,15 @@ fun WorkspaceScreen(
     config: WorkspaceRecord,
     accounts: List<MuseAccount>,
     onOpenOwner: () -> Unit,
-    onOpenAccount: (MuseAccount) -> Unit
+    onOpenAccount: (MuseAccount) -> Unit,
+    // Gerigi kecil "Pengaturan Ruang Kerja" (v3.0.0-alpha.11): membuka
+    // halaman persiapan Ruang Kerja; terlihat juga saat belum
+    // terkonfigurasi (justru untuk persiapan).
+    onOpenWorkspaceSettings: () -> Unit
 ) {
     val token = remember(config) { store.deviceToken() }
     if (!config.ready || token.isNullOrBlank()) {
-        SetupNeeded(dark, "Ruang Kerja", onOpenOwner)
+        SetupNeeded(dark, "Ruang Kerja", onOpenOwner, onOpenWorkspaceSettings)
         return
     }
     val context = LocalContext.current
@@ -464,7 +479,20 @@ fun WorkspaceScreen(
             "Ruang Kerja",
             snapshot?.members?.takeIf { it.isNotEmpty() }
                 ?.let { "${it.size} agent · terhubung" }
-                ?: "Obrolan tim"
+                ?: "Obrolan tim",
+            actions = {
+                IconButton(
+                    onClick = onOpenWorkspaceSettings,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = "Pengaturan Ruang Kerja",
+                        tint = colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         )
         snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
             LazyRow(
@@ -1696,11 +1724,31 @@ private fun TaskDialog(
 fun SetupNeeded(
     dark: Boolean,
     title: String,
-    onOpenOwner: () -> Unit
+    onOpenOwner: () -> Unit,
+    // Gerigi kecil "Pengaturan Ruang Kerja" (v3.0.0-alpha.11); null =
+    // tidak tampil (dipakai halaman Tugas yang di luar cakupan ini).
+    onOpenWorkspaceSettings: (() -> Unit)? = null
 ) {
     val colors = palette(dark)
     Column(Modifier.fillMaxSize().background(colors.canvas)) {
-        PageTitle(dark, title)
+        PageTitle(
+            dark, title,
+            actions = {
+                if (onOpenWorkspaceSettings != null) {
+                    IconButton(
+                        onClick = onOpenWorkspaceSettings,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = "Pengaturan Ruang Kerja",
+                            tint = colors.muted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        )
         Box(
             Modifier.fillMaxSize().padding(16.dp),
             contentAlignment = Alignment.Center
@@ -1713,6 +1761,342 @@ fun SetupNeeded(
                         "Isi Supabase dan selesaikan penyiapan di Profil Owner."
                     )
                     NavyButton(dark, "Buka Profil Owner", onClick = onOpenOwner)
+                }
+            }
+        }
+    }
+}
+
+/** Baris label di atas nilai (dipakai Pengaturan Ruang Kerja). */
+@Composable
+private fun SetupRow(dark: Boolean, label: String, value: String) {
+    val colors = palette(dark)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = colors.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = colors.ink, fontSize = 14.sp)
+    }
+}
+
+/** Baris umpan balik (dipakai tiap kartu Pengaturan Ruang Kerja yang
+ *  punya aksi, supaya hasilnya terlihat di tempat aksinya). */
+@Composable
+private fun NoticeError(dark: Boolean, notice: String?, error: String?) {
+    val colors = palette(dark)
+    if (notice != null) {
+        Text(
+            notice,
+            color = colors.green,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+    }
+    if (error != null) {
+        Text(error, color = colors.red, fontSize = 13.sp)
+    }
+}
+
+/**
+ * Halaman "Pengaturan Ruang Kerja" (v3.0.0-alpha.11): SATU tempat untuk
+ * segala persiapan Ruang Kerja — status + uji koneksi, Profil Owner,
+ * Peserta, tautan Folder Drive, dan panduan setup SQL. Dibuka dari tombol
+ * gerigi kecil di header tab Ruang Kerja (sudah maupun belum
+ * terkonfigurasi) dan dari seksi "Ruang Kerja" di halaman Pengaturan.
+ *
+ * Bukan duplikat Profil Owner: halaman ini hanya MERINGKAS dan MENAUTKAN
+ * ke layar yang sudah ada (Profil Owner, Peserta). Pengecualian dedup yang
+ * disengaja, mengikuti pola "Bebaskan" alpha.5 (satu fungsi, dua jalan
+ * masuk): field Tautan Folder Drive bisa diubah di sini DAN di Profil
+ * Owner — keduanya menyimpan lewat onSaveConfig yang sama dengan validasi
+ * TeamStore.driveFolderId yang sama. Salin SQL memakai helper
+ * buildSetupSql yang sama dengan Profil Owner; langkah 3 (Selesaikan
+ * penyiapan, termasuk pendaftaran perangkat + paket agent) tetap hanya
+ * ada di Profil Owner. Publishable key TIDAK PERNAH ditampilkan nilainya
+ * di halaman ini — hanya "Terisi"/"Belum diisi".
+ */
+@Composable
+fun WorkspaceSettingsScreen(
+    dark: Boolean,
+    store: TeamStore,
+    accounts: List<MuseAccount>,
+    config: WorkspaceRecord,
+    onBack: () -> Unit,
+    onSaveConfig: (WorkspaceRecord) -> Unit,
+    onOpenOwner: () -> Unit,
+    onOpenParticipants: () -> Unit
+) {
+    val colors = palette(dark)
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val token = remember(config) { store.deviceToken() }
+    val deviceReady = token != null
+    val participants = accounts.filter { it.workspaceEnabled }
+    var driveUrl by remember(config.driveFolderUrl) { mutableStateOf(config.driveFolderUrl) }
+    var testing by remember { mutableStateOf(false) }
+    var lastSync by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun testConnection() {
+        val currentToken = token
+        if (currentToken.isNullOrBlank()) {
+            error = "Perangkat belum terdaftar — selesaikan penyiapan di Profil Owner."
+            return
+        }
+        testing = true
+        error = null
+        scope.launch {
+            try {
+                val snap = WorkspaceApi.snapshot(config, currentToken)
+                val now = java.text.SimpleDateFormat("HH:mm:ss", Locale("id", "ID"))
+                    .format(java.util.Date())
+                lastSync = "Terhubung — ${snap.members.size} anggota · " +
+                    "${snap.messages.size} pesan · $now"
+                notice = "Koneksi ke Supabase berhasil."
+            } catch (failure: Exception) {
+                error = WorkspaceApi.friendly(failure)
+            } finally {
+                testing = false
+            }
+        }
+    }
+
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = colors.ink
+                )
+            }
+            Text(
+                "Kembali",
+                color = colors.navy,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.clickable { onBack() }
+            )
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                PageTitle(
+                    dark, "Pengaturan Ruang Kerja",
+                    "Semua persiapan Ruang Kerja di satu tempat.",
+                    Modifier.padding(vertical = 8.dp)
+                )
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(dark, "Status Ruang Kerja", "Kondisi koneksi saat ini.")
+                        SetupRow(
+                            dark, "Project URL",
+                            config.supabaseUrl.ifBlank { "Belum diisi" }
+                        )
+                        SetupRow(
+                            dark, "Status",
+                            when {
+                                !config.ready -> "Belum lengkap — isi Project URL dan " +
+                                    "publishable key di Profil Owner."
+                                !deviceReady -> "Konfigurasi tersimpan — perangkat " +
+                                    "belum terdaftar."
+                                else -> "Siap — perangkat Owner terdaftar."
+                            }
+                        )
+                        SetupRow(
+                            dark, "Perangkat",
+                            if (deviceReady) "Terdaftar" else "Belum terdaftar"
+                        )
+                        SetupRow(
+                            dark, "Backend",
+                            if (config.legacyCompatibilityMode) {
+                                "Mode kompatibel aktif — membaca tabel bridge lama."
+                            } else {
+                                "SQL-only (Supabase)"
+                            }
+                        )
+                        SetupRow(
+                            dark, "Terakhir tersinkron",
+                            lastSync ?: "Belum diuji di sesi ini"
+                        )
+                        NavyButton(
+                            dark,
+                            if (testing) "Menguji…" else "Uji koneksi",
+                            enabled = config.ready && deviceReady && !testing
+                        ) { testConnection() }
+                        if (!config.ready || !deviceReady) {
+                            Text(
+                                "Uji koneksi aktif setelah Project URL + key terisi " +
+                                    "dan perangkat terdaftar di Profil Owner.",
+                                color = colors.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        NoticeError(dark, notice, error)
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark, "Profil Owner",
+                            "Identitas Owner dan koneksi Supabase."
+                        )
+                        SetupRow(dark, "Panggilan", config.owner.callName)
+                        SetupRow(dark, "Nama ruang", config.workspaceName)
+                        SetupRow(
+                            dark, "Project URL",
+                            config.supabaseUrl.ifBlank { "Belum diisi" }
+                        )
+                        SetupRow(
+                            dark, "Publishable key",
+                            if (config.publishableKey.isBlank()) "Belum diisi" else "Terisi"
+                        )
+                        GhostButton(dark, "Buka Profil Owner") { onOpenOwner() }
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark, "Peserta Ruang Kerja",
+                            "Agent yang ikut Ruang Kerja."
+                        )
+                        Text(
+                            if (participants.isEmpty()) {
+                                "Belum ada peserta terpilih. Nyalakan Ikut Ruang Kerja " +
+                                    "pada halaman Akun."
+                            } else {
+                                "Peserta: " + participants.joinToString { it.label }
+                            },
+                            color = colors.ink,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "Paket agent, status, dan Putar token ada di halaman Peserta.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                        GhostButton(dark, "Buka Peserta Ruang Kerja") { onOpenParticipants() }
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark, "Berbagi File (Drive)",
+                            "Folder bersama untuk kartu berkas di chat."
+                        )
+                        TextFieldBox(
+                            dark,
+                            driveUrl,
+                            { driveUrl = it },
+                            "Tautan Folder Drive",
+                            keyboardType = KeyboardType.Uri,
+                            supporting = "Contoh: " +
+                                "https://drive.google.com/drive/folders/<id folder>"
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                GhostButton(dark, "Simpan tautan") {
+                                    if (driveUrl.isNotBlank() &&
+                                        TeamStore.driveFolderId(driveUrl) == null
+                                    ) {
+                                        error = "Tautan Folder Drive tidak dikenali. " +
+                                            "Tempel tautan folder Drive, contoh: " +
+                                            "https://drive.google.com/drive/folders/" +
+                                            "<id folder>."
+                                    } else {
+                                        onSaveConfig(
+                                            config.copy(driveFolderUrl = driveUrl.trim())
+                                        )
+                                        error = null
+                                        notice = "Tautan Folder Drive tersimpan terenkripsi."
+                                    }
+                                }
+                            }
+                            Box(Modifier.weight(1f)) {
+                                GhostButton(dark, "Uji folder") {
+                                    val folderUrl = TeamStore.driveFolderWebUrl(driveUrl)
+                                    if (folderUrl == null) {
+                                        error = "Tempel tautan folder Drive terlebih dahulu."
+                                    } else {
+                                        openUrl(context, folderUrl)
+                                        notice = "Folder Drive dibuka untuk diuji."
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            "Folder harus dibagikan sebagai Editor ke akun yang " +
+                                "dipakai agent, supaya mereka juga bisa mengunggah. " +
+                                "Tautan yang sama juga bisa diubah di Profil Owner.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                        NoticeError(dark, notice, error)
+                    }
+                }
+            }
+            item {
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark, "Panduan setup SQL",
+                            "SQL dijalankan satu kali di proyek Supabase Anda."
+                        )
+                        Text(
+                            if (deviceReady) {
+                                "Penyiapan selesai — perangkat Owner sudah terdaftar " +
+                                    "di Ruang Kerja ini."
+                            } else {
+                                "Belum selesai — salin dan jalankan SQL di bawah, lalu " +
+                                    "selesaikan penyiapan (langkah 3) di Profil Owner."
+                            },
+                            color = colors.ink,
+                            fontSize = 13.sp
+                        )
+                        GhostButton(dark, "1. Salin SQL penyiapan") {
+                            val sql = buildSetupSql(context, store)
+                            if (sql == null) {
+                                error = "Rahasia penyiapan tidak dapat dibuat."
+                            } else {
+                                clipboard.setText(AnnotatedString(sql))
+                                notice = "SQL tersalin. Tempel di SQL Editor lalu jalankan."
+                            }
+                        }
+                        GhostButton(dark, "2. Buka SQL Editor Supabase") {
+                            val ref = projectRef(config.supabaseUrl)
+                            openUrl(
+                                context,
+                                if (ref == null) {
+                                    "https://supabase.com/dashboard/projects"
+                                } else {
+                                    "https://supabase.com/dashboard/project/$ref/sql/new"
+                                }
+                            )
+                        }
+                        Text(
+                            "Langkah 3 (Selesaikan penyiapan) ada di Profil Owner — " +
+                                "tombolnya mendaftarkan perangkat dan membuat paket agent.",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                        GhostButton(dark, "Buka Profil Owner") { onOpenOwner() }
+                        NoticeError(dark, notice, error)
+                    }
                 }
             }
         }
@@ -2115,16 +2499,10 @@ fun OwnerScreen(
                         }
                         GhostButton(dark, "1. Salin SQL penyiapan") {
                             if (saveDraft()) {
-                                val secret = store.bootstrapSecret(create = true)
-                                if (secret == null) {
+                                val sql = buildSetupSql(context, store)
+                                if (sql == null) {
                                     error = "Rahasia penyiapan tidak dapat dibuat."
                                 } else {
-                                    val sql = context.assets.open("supabase_setup.sql")
-                                        .bufferedReader().use { it.readText() }
-                                        .replace(
-                                            "__BOOTSTRAP_HASH__",
-                                            TeamStore.sha256Hex(secret)
-                                        )
                                     clipboard.setText(AnnotatedString(sql))
                                     notice = "SQL tersalin. Tempel di SQL Editor lalu jalankan."
                                 }

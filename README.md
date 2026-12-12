@@ -4,25 +4,42 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
-> **v3.0.0-alpha.10 — navigasi baru + Ruang Kerja & Tugas kembali +
-> Unduhan di dalam aplikasi.** Selain perubahan di bawah, tampilan dan
-> fungsi setiap halaman tetap identik dengan v3.0.0-alpha.9 (perbaikan
-> "Sisa N%" Monitor, perbaikan pemeriksa update alpha.8, tema light-only,
-> maskot, deck, Monitor, Sesi, Pengaturan peraja).
+> **v3.0.0-alpha.11 — gerigi kecil di Ruang Kerja + halaman Pengaturan
+> Ruang Kerja.** Selain perubahan di bawah, tampilan dan fungsi setiap
+> halaman tetap identik dengan v3.0.0-alpha.10 (navigasi 5 tab, Ruang Kerja
+> & Tugas kembali, daftar Unduhan di dalam aplikasi, perbaikan "Sisa N%"
+> Monitor, perbaikan pemeriksa update alpha.8, tema light-only, maskot,
+> deck, Monitor, Sesi, Pengaturan peraja).
 >
-> **Navigasi (perintah Bos 12 Des 2026 — PENYIMPANGAN disengaja dari nav
-> peraja):** pil filter "Baru" diganti tombol "Tambah" (lembar Tambah Akun
-> yang sama); tombol "+" di header Beranda/Monitor/Sesi diganti ikon gerigi
-> → halaman Pengaturan; menu bawah kini 5 tab sama rata TANPA tombol "+"
-> tengah: **Beranda, Monitor, Ruang Kerja, Sesi, Tugas**. Label tab selalu
-> satu baris (pelajaran dari bug "Sisa N%" alpha.9).
+> **Pengaturan Ruang Kerja (perintah Bos 12 Des 2026):** tombol gerigi
+> kecil (36dp) di kanan atas halaman Ruang Kerja — terlihat baik saat
+> Ruang Kerja sudah terkonfigurasi maupun belum — membuka satu halaman
+> "Pengaturan Ruang Kerja" tempat SEGALA persiapan Ruang Kerja dibuat:
+> Status (Project URL, status penyiapan, perangkat, backend, terakhir
+> tersinkron) + tombol "Uji koneksi"; ringkasan Profil Owner + tombol
+> "Buka Profil Owner"; ringkasan Peserta + tombol "Buka Peserta Ruang
+> Kerja"; field Tautan Folder Drive (bisa diubah di sini ATAU di Profil
+> Owner — satu jalur simpan, satu validasi) + "Simpan tautan" dan "Uji
+> folder"; panduan setup SQL (status + "Salin SQL penyiapan" + "Buka SQL
+> Editor Supabase" memakai helper yang sama dengan Profil Owner;
+> langkah 3 "Selesaikan penyiapan" tetap hanya di Profil Owner).
+> Halaman ini juga dibuka dari seksi "Ruang Kerja" di halaman Pengaturan
+> (gerigi header) — satu halaman, tiga titik masuk (gerigi Ruang Kerja,
+> seksi Pengaturan, tombol "Buka Profil Owner" di SetupNeeded tetap
+> langsung ke Profil Owner); Profil Owner/Peserta dibuka DI ATAS hub,
+> tombol back kembali ke hub.
+>
+> **Navigasi (alpha.10, tetap):** pil filter "Baru" diganti tombol
+> "Tambah" (lembar Tambah Akun yang sama); tombol "+" di header
+> Beranda/Monitor/Sesi diganti ikon gerigi → halaman Pengaturan; menu
+> bawah kini 5 tab sama rata TANPA tombol "+" tengah: **Beranda, Monitor,
+> Ruang Kerja, Sesi, Tugas**. Label tab selalu satu baris (pelajaran dari
+> bug "Sisa N%" alpha.9).
 >
 > **Halaman tim kembali (dari kode dorman alpha.6):** tab Ruang Kerja
 > (chat tim, strip Persetujuan/Pilihan, kartu file Drive, ketuk avatar →
 > muse.ai agent itu, @mention) dan tab Tugas (tugas + langkah dengan
-> progres per item). Profil Owner + Peserta (paket agent + Putar token)
-> dijangkau dari seksi "Ruang Kerja" di halaman Pengaturan (gerigi header),
-> atau dari tab Ruang Kerja bila belum dikonfigurasi. Tanpa SQL rerun.
+> progres per item). Tanpa SQL rerun.
 >
 > **Unduhan:** unduhan blob dari muse.ai sudah aktif end-to-end sejak
 > alpha.2 (hook + bridge + DownloadListener) dan kini TERCATAT — daftar
@@ -30,7 +47,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > membuka. Batas tetap: hanya origin muse.ai, maks. 200 MB.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.10 (versionCode 30010)
+- **Versi saat ini:** v3.0.0-alpha.11 (versionCode 30011)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

@@ -63,11 +63,12 @@ fun SettingsPage(
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
-    // Seksi "Ruang Kerja" (alpha.10): Profil Owner + Peserta dijangkau
-    // dari sini; false = halaman tim belum disiapkan (sembunyikan seksi).
+    // Seksi "Ruang Kerja" (alpha.10; alpha.11): tombol utama membuka hub
+    // "Pengaturan Ruang Kerja" (status + Profil Owner + Peserta + Drive +
+    // SQL); false = halaman tim belum disiapkan (sembunyikan seksi).
     showTeamSection: Boolean = false,
     workspaceReady: Boolean = false,
-    onOpenOwner: () -> Unit = {},
+    onOpenWorkspaceSettings: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -228,9 +229,10 @@ fun SettingsPage(
             }
         }
 
-        // Kartu Ruang Kerja (alpha.10): Profil Owner + Peserta (paket
-        // agent + Putar token) dijangkau dari Pengaturan; Unduhan juga
-        // dibuka dari sini. Tanpa SQL rerun — backend tidak berubah.
+        // Kartu Ruang Kerja (alpha.10; alpha.11): semua persiapan Ruang
+        // Kerja (Profil Owner, Peserta, Drive, SQL) dikumpulkan di hub
+        // "Pengaturan Ruang Kerja"; Unduhan tetap dibuka dari sini.
+        // Tanpa SQL rerun — backend tidak berubah.
         if (showTeamSection) {
             item(key = "team_card", contentType = "team_card") {
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
@@ -254,12 +256,13 @@ fun SettingsPage(
                             )
                             Text(
                                 text = if (workspaceReady) {
-                                    "Ruang Kerja terhubung — chat tim, tugas, " +
-                                        "dan paket agent dikelola dari sini."
+                                    "Ruang Kerja terhubung — semua persiapan " +
+                                        "(Profil Owner, peserta, Drive, SQL) " +
+                                        "ada di Pengaturan Ruang Kerja."
                                 } else {
                                     "Ruang Kerja belum dikonfigurasi — buka " +
-                                        "Profil Owner untuk mengisi Supabase " +
-                                        "dan memilih peserta."
+                                        "Pengaturan Ruang Kerja untuk menyiapkan " +
+                                        "Supabase dan peserta."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MuseColors.TextSecondary
@@ -269,7 +272,7 @@ fun SettingsPage(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Surface(
-                                    onClick = onOpenOwner,
+                                    onClick = onOpenWorkspaceSettings,
                                     shape = CircleShape,
                                     color = MuseColors.TextPrimary,
                                     modifier = Modifier.weight(1f)
@@ -279,7 +282,7 @@ fun SettingsPage(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "Profil Owner",
+                                            text = "Pengaturan Ruang Kerja",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = Color.White,
                                             maxLines = 1

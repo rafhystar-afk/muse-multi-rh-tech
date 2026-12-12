@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -191,22 +192,29 @@ fun PageTitle(
     dark: Boolean,
     title: String,
     subtitle: String? = null,
-    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    // Slot aksi di kanan judul (v3.0.0-alpha.11): mis. gerigi kecil
+    // "Pengaturan Ruang Kerja". Kosong = tampilan lama, judul penuh.
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = palette(dark)
-    Column(
-        modifier.then(Modifier.fillMaxWidth())
+    Row(
+        modifier.then(Modifier.fillMaxWidth()),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            title,
-            color = colors.ink,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Text(subtitle, color = colors.muted, fontSize = 13.sp, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = colors.ink,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = colors.muted, fontSize = 13.sp, maxLines = 1)
+            }
         }
+        actions()
     }
 }
 
