@@ -1543,10 +1543,10 @@ private fun ReorderableMiniGrid(
                     .width(with(density) { cellWidthPx.toDp() })
                     .height(with(density) { cellHeightPx.toDp() })
                     .clip(RoundedCornerShape(16.dp))
-                    .background(EditorialColors.Cobalt.copy(alpha = 0.10f))
+                    .background(MuseColors.Accent.copy(alpha = 0.10f))
                     .border(
                         1.5.dp,
-                        EditorialColors.Cobalt.copy(alpha = 0.45f),
+                        MuseColors.Accent.copy(alpha = 0.45f),
                         RoundedCornerShape(16.dp)
                     )
             )
