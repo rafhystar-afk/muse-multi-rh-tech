@@ -1813,7 +1813,7 @@ private fun FileCard(
 }
 
 /**
- * alpha.16: isi berkas pada gelembung pesan. Gambar (image/*) tampil
+ * alpha.16: isi berkas pada gelembung pesan. Gambar (mime image) tampil
  * langsung sebagai pratinjau inline; berkas lain tetap kartu berkas.
  * Bila pratinjau gagal dimuat, jatuh kembali ke kartu berkas biasa.
  */
