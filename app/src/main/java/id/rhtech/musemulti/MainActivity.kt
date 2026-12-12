@@ -19,6 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
@@ -82,6 +85,51 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
+    // alpha.16: izin mikrofon untuk bicara suara di WebView muse.ai.
+    // Callback WebView yang menunggu dipanggil sekali dengan hasilnya;
+    // penolakan permanen diarahkan ke Pengaturan aplikasi (dialog),
+    // tanpa loop permintaan.
+    private val pendingMicCallbacks = mutableListOf<(Boolean) -> Unit>()
+    private var showMicSettingsDialog by mutableStateOf(false)
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val callbacks = pendingMicCallbacks.toList()
+        pendingMicCallbacks.clear()
+        callbacks.forEach { it(granted) }
+        if (!granted) {
+            val prefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+            val askedBefore = prefs.getBoolean("mic_permission_asked", false)
+            prefs.edit().putBoolean("mic_permission_asked", true).apply()
+            if (askedBefore && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                showMicSettingsDialog = true
+            } else {
+                Toast.makeText(
+                    this,
+                    "Izin mikrofon ditolak, bicara suara belum bisa dipakai.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun requestMicrophonePermission(callback: (Boolean) -> Unit) {
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            callback(true)
+            return
+        }
+        val alreadyAsking = pendingMicCallbacks.isNotEmpty()
+        pendingMicCallbacks.add(callback)
+        if (!alreadyAsking) {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -106,7 +154,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    private var installedVersion by mutableStateOf("3.0.0-alpha.15")
+    private var installedVersion by mutableStateOf("3.0.0-alpha.16")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
@@ -127,6 +175,8 @@ class MainActivity : ComponentActivity() {
     // dari Beranda kembali ke Beranda, dst.
     private var accountOriginTab by mutableStateOf(HomeTab.ACCOUNTS)
     private var pendingCreateTask by mutableStateOf(false)
+    // alpha.16: ketuk notifikasi unduhan (cadangan) membuka daftar Unduhan.
+    private var openDownloadsSignal by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -283,7 +333,8 @@ class MainActivity : ComponentActivity() {
                             accountRepository.saveAccounts(next)
                         },
                         pendingCreateTask = pendingCreateTask,
-                        onPendingCreateConsumed = { pendingCreateTask = false }
+                        onPendingCreateConsumed = { pendingCreateTask = false },
+                        openDownloadsSignal = openDownloadsSignal
                     )
 
                     if (showAddSheet) {
@@ -350,7 +401,8 @@ class MainActivity : ComponentActivity() {
                                         webViewRenderEpoch++
                                     }
                                 },
-                                onShowFileChooser = ::launchFileChooser
+                                onShowFileChooser = ::launchFileChooser,
+                                onRequestMicrophonePermission = ::requestMicrophonePermission
                             ).also {
                                 warmAccountIds = webViewManager.warmAccountIds
                             }
@@ -377,6 +429,40 @@ class MainActivity : ComponentActivity() {
                                 webViewManager.attachToBackgroundHost(detachedAccountId, backgroundWebViewHost)
                             } else {
                                 webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
+                            }
+                        }
+                    )
+                }
+
+                // alpha.16: izin mikrofon ditolak permanen — arahkan ke
+                // Pengaturan aplikasi, tanpa meminta berulang-ulang.
+                if (showMicSettingsDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showMicSettingsDialog = false },
+                        title = { Text("Izin mikrofon diperlukan") },
+                        text = {
+                            Text(
+                                "Bicara suara di muse.ai membutuhkan izin mikrofon. " +
+                                    "Izinnya saat ini ditolak, jadi aktifkan lewat " +
+                                    "Pengaturan aplikasi > Izin > Mikrofon, lalu coba lagi."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showMicSettingsDialog = false
+                                runCatching {
+                                    startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:$packageName")
+                                        )
+                                    )
+                                }
+                            }) { Text("Buka Pengaturan") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showMicSettingsDialog = false }) {
+                                Text("Nanti saja")
                             }
                         }
                     )
@@ -715,6 +801,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(MuseNotificationHelper.EXTRA_OPEN_DOWNLOADS, false) == true) {
+            activeAccountId = null
+            openDownloadsSignal++
+            return
+        }
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)

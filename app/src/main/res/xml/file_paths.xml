@@ -3,4 +3,9 @@
     <cache-path
         name="updates"
         path="updates/" />
+    <!-- alpha.16: berkas unduhan blob di Android < 10 ditulis langsung ke
+         folder Unduhan publik; FileProvider membukanya dari notifikasi. -->
+    <external-path
+        name="downloads"
+        path="Download/" />
 </paths>

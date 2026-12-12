@@ -7,15 +7,20 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
+    const val EXTRA_OPEN_DOWNLOADS = "extra_open_downloads"
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
+    private const val CHANNEL_DOWNLOADS = "unduhan"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -37,8 +42,18 @@ object MuseNotificationHelper {
             description = "Notifikasi permintaan persetujuan (Approvals) yang menunggu tindakan"
         }
 
+        // alpha.16: unduhan blob dari muse.ai selesai/gagal.
+        val downloadChannel = NotificationChannel(
+            CHANNEL_DOWNLOADS,
+            "Unduhan",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Notifikasi unduhan berkas dari muse.ai selesai atau gagal"
+        }
+
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
+        manager.createNotificationChannel(downloadChannel)
     }
 
     fun showIncomingMessage(
@@ -96,6 +111,98 @@ object MuseNotificationHelper {
             NotificationManagerCompat.from(context)
                 .notify(("appr_$accountId").hashCode(), notification)
         }
+    }
+
+    /**
+     * alpha.16: notifikasi unduhan blob selesai/gagal. Ketuk membuka
+     * berkasnya (URI MediaStore, atau FileProvider untuk berkas lama
+     * Android < 10); bila berkas tidak bisa dibuka, ketuk membuka
+     * daftar Unduhan dalam aplikasi. Bila izin notifikasi ditolak,
+     * fungsi ini diam saja dan unduhan tetap berjalan.
+     */
+    fun showDownloadFinished(
+        context: Context,
+        fileName: String,
+        uriString: String?,
+        filePath: String?,
+        mime: String,
+        success: Boolean
+    ) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+
+        val content = downloadNotificationContent(fileName, success)
+        val pendingIntent = buildDownloadPendingIntent(context, fileName, uriString, filePath, mime, success)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
+            .setSmallIcon(R.drawable.ic_notif_muse)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("dl_${fileName}_${System.currentTimeMillis()}").hashCode(), notification)
+        }
+    }
+
+    private fun buildDownloadPendingIntent(
+        context: Context,
+        fileName: String,
+        uriString: String?,
+        filePath: String?,
+        mime: String,
+        success: Boolean
+    ): PendingIntent {
+        val requestCode = ("dl_open_${fileName}_${System.currentTimeMillis()}").hashCode()
+        if (success) {
+            val uri: Uri? = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                ?: filePath?.let { path ->
+                    runCatching {
+                        val file = File(path)
+                        if (!file.exists()) null
+                        else FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file
+                        )
+                    }.getOrNull()
+                }
+            if (uri != null) {
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime.ifBlank { "*/*" })
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                // Hanya pakai ACTION_VIEW bila ada aplikasi yang bisa
+                // membukanya; selain itu jatuh ke daftar Unduhan.
+                val resolvable = runCatching {
+                    context.packageManager.queryIntentActivities(viewIntent, 0).isNotEmpty()
+                }.getOrDefault(false)
+                if (resolvable) {
+                    return PendingIntent.getActivity(
+                        context,
+                        requestCode,
+                        viewIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
+            }
+        }
+        val fallback = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_DOWNLOADS, true)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            fallback,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun buildAccountPendingIntent(

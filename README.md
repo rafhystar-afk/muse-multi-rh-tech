@@ -4,6 +4,25 @@ Container multi-akun Android untuk muse.ai — satu aplikasi untuk HULK, LOKI,
 THOR, dan tim Ruang Kerja. Setiap akun berjalan di profil WebView terisolasi
 sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 
+> **v3.0.0-alpha.16 — izin mikrofon + notifikasi unduhan.**
+> Bicara suara di akun muse.ai kini bisa memakai mikrofon:
+> aplikasi menyertakan izin RECORD_AUDIO dan hanya memberikannya
+> ke origin muse.ai saat halaman meminta audio (kamera tidak
+> pernah diberikan). Izin runtime diminta sekali saat pertama
+> bicara; penolakan permanen diarahkan ke Pengaturan aplikasi.
+>
+> **Notifikasi unduhan blob:** unduhan berkas dari muse.ai yang
+> selesai menampilkan notifikasi "Unduhan selesai" (ketuk membuka
+> berkasnya, atau daftar Unduhan dalam aplikasi bila berkas tidak
+> bisa dibuka), dan yang gagal menampilkan "Unduhan gagal" —
+> tidak lagi senyap. Kanal notifikasi "Unduhan"; izin notifikasi
+> Android 13+ diminta saat aplikasi dibuka, dan unduhan tetap
+> berjalan bila izin itu ditolak. Unduhan https biasa tetap memakai
+> notifikasi sistem DownloadManager seperti sebelumnya.
+>
+> Tampilan dan fungsi lain tetap seperti v3.0.0-alpha.15. Tanpa SQL
+> rerun — backend tidak berubah.
+>
 > **v3.0.0-alpha.15 — panggilan @mention + unggah Drive langsung.**
 > Mengetik "@" di composer Ruang Kerja membuka daftar saran anggota
 > (avatar, nama, @id) yang menyaring sambil mengetik; ketuk saran
@@ -99,7 +118,7 @@ sendiri, dengan deck kartu geser di Beranda dan Monitor/Sesi.
 > v3.0.0-alpha.12. Tanpa SQL rerun — backend tidak berubah.
 >
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v3.0.0-alpha.15 (versionCode 30015)
+- **Versi saat ini:** v3.0.0-alpha.16 (versionCode 30016)
 - **Rilis:** [GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases)
 - **Backend tim:** Supabase (SQL-only, tanpa Edge Function / VPS / relay harian)
 

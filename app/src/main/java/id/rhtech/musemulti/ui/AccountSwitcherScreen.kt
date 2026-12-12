@@ -162,7 +162,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "3.0.0-alpha.15",
+    installedVersion: String = "3.0.0-alpha.16",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -190,6 +190,9 @@ fun AccountSwitcherScreen(
     onWorkspaceAccountsChange: (List<MuseAccount>) -> Unit = {},
     pendingCreateTask: Boolean = false,
     onPendingCreateConsumed: () -> Unit = {},
+    // alpha.16: naik setiap ketuk notifikasi unduhan (cadangan) —
+    // membuka overlay daftar Unduhan.
+    openDownloadsSignal: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var inspectingAccountId by remember { mutableStateOf<String?>(null) }
@@ -206,6 +209,10 @@ fun AccountSwitcherScreen(
     var showParticipants by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var showWorkspaceSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openDownloadsSignal) {
+        if (openDownloadsSignal > 0) showDownloads = true
+    }
 
     // Tombol back sistem menutup overlay dulu (paling atas dulu),
     // bukan keluar aplikasi.

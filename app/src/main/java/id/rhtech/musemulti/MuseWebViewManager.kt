@@ -1,10 +1,13 @@
 package id.rhtech.musemulti
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import android.util.Base64
 import android.content.Intent
 import android.net.Uri
@@ -16,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -40,6 +44,9 @@ import org.json.JSONObject
 
 class MuseWebViewManager {
     private val mainHandler = Handler(Looper.getMainLooper())
+    // Permintaan mikrofon WebView yang sedang menunggu izin runtime
+    // (alpha.16); hanya satu yang ditahan, permintaan baru menolak lama.
+    private var pendingMicRequest: PermissionRequest? = null
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
@@ -111,7 +118,10 @@ class MuseWebViewManager {
         onShowFileChooser: (
             filePathCallback: ValueCallback<Array<Uri>>,
             fileChooserParams: WebChromeClient.FileChooserParams
-        ) -> Boolean
+        ) -> Boolean,
+        // alpha.16: Activity meminta izin RECORD_AUDIO runtime lalu
+        // melaporkan hasilnya; WebView menunggu lewat PermissionRequest.
+        onRequestMicrophonePermission: ((Boolean) -> Unit) -> Unit = { it(false) }
     ): WebView {
         progressCallbacks[account.id] = onProgressChanged
         usageCallbacks[account.id] = onUsageCaptured
@@ -234,6 +244,51 @@ class MuseWebViewManager {
                         return false
                     }
                     return onShowFileChooser(filePathCallback, fileChooserParams)
+                }
+
+                // alpha.16: bicara suara di muse.ai meminta mikrofon
+                // lewat getUserMedia. Hanya origin muse.ai + resource
+                // audio yang dilayani; kamera dan origin lain ditolak.
+                // Bila izin runtime belum ada, Activity memintanya dulu
+                // ke pengguna, baru permintaan WebView diputuskan.
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    if (request == null) return
+                    val audioGranted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    when (
+                        decideMicPermission(
+                            origin = request.origin?.toString(),
+                            resources = request.resources?.toList().orEmpty(),
+                            audioPermissionGranted = audioGranted
+                        )
+                    ) {
+                        MicPermissionDecision.GRANT ->
+                            request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                        MicPermissionDecision.DENY -> request.deny()
+                        MicPermissionDecision.REQUEST_RUNTIME_PERMISSION -> {
+                            pendingMicRequest?.deny()
+                            pendingMicRequest = request
+                            onRequestMicrophonePermission { granted ->
+                                val pending = pendingMicRequest
+                                pendingMicRequest = null
+                                if (pending == null) return@onRequestMicrophonePermission
+                                if (granted) {
+                                    pending.grant(
+                                        arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                                    )
+                                } else {
+                                    pending.deny()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                    if (pendingMicRequest == request) pendingMicRequest = null
+                    super.onPermissionRequestCanceled(request)
                 }
             }
 
@@ -1375,6 +1430,15 @@ private class DownloadBridge(private val context: Context) {
         if (host != "muse.ai" && host?.endsWith(".muse.ai") != true) return
         if (size < 0 || size > MAX_BYTES || active.size >= 3) {
             toast("Unduhan ditolak")
+            // alpha.16: kegagalan tidak lagi senyap.
+            MuseNotificationHelper.showDownloadFinished(
+                context = context,
+                fileName = safeName(rawName),
+                uriString = null,
+                filePath = null,
+                mime = mime,
+                success = false
+            )
             return
         }
         val name = safeName(rawName)
@@ -1402,7 +1466,17 @@ private class DownloadBridge(private val context: Context) {
                 val file = uniqueFile(directory, name)
                 active[id] = Active(FileOutputStream(file), null, file, size, name = name, mime = mime)
             }
-        }.onFailure { toast("Unduhan tidak dapat dimulai") }
+        }.onFailure {
+            toast("Unduhan tidak dapat dimulai")
+            MuseNotificationHelper.showDownloadFinished(
+                context = context,
+                fileName = name,
+                uriString = null,
+                filePath = null,
+                mime = mime,
+                success = false
+            )
+        }
     }
 
     @JavascriptInterface
@@ -1439,9 +1513,26 @@ private class DownloadBridge(private val context: Context) {
                 downloadManagerId = null
             )
             toast("Unduhan tersimpan")
+            // alpha.16: notifikasi selesai; ketuk membuka berkasnya.
+            MuseNotificationHelper.showDownloadFinished(
+                context = context,
+                fileName = item.name,
+                uriString = item.uri?.toString(),
+                filePath = item.file?.absolutePath,
+                mime = item.mime,
+                success = true
+            )
         }.onFailure {
             discard(item)
             toast("Unduhan gagal disimpan")
+            MuseNotificationHelper.showDownloadFinished(
+                context = context,
+                fileName = item.name,
+                uriString = null,
+                filePath = null,
+                mime = item.mime,
+                success = false
+            )
         }
     }
 
@@ -1450,6 +1541,14 @@ private class DownloadBridge(private val context: Context) {
         val item = active.remove(id) ?: return
         discard(item)
         toast("Unduhan gagal")
+        MuseNotificationHelper.showDownloadFinished(
+            context = context,
+            fileName = item.name,
+            uriString = null,
+            filePath = null,
+            mime = item.mime,
+            success = false
+        )
     }
 
     private fun discard(item: Active) {
