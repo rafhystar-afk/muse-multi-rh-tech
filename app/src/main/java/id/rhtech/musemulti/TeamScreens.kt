@@ -619,7 +619,6 @@ fun WorkspaceScreen(
     var draftValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
-    val draft: String get() = draftValue.text
     var busy by remember { mutableStateOf(false) }
     var busyDecision by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -732,7 +731,7 @@ fun WorkspaceScreen(
                 WorkspaceApi.sendFile(
                     config,
                     token,
-                    DriveUpload.fileMessageBody(draft),
+                    DriveUpload.fileMessageBody(draftValue.text),
                     uploaded.name,
                     uploaded.sizeBytes,
                     uploaded.webViewLink,
@@ -923,7 +922,7 @@ fun WorkspaceScreen(
                                         },
                                         onLongClick = {
                                             if (!isOwnerRow) {
-                                                val inserted = (draft.trimEnd() +
+                                                val inserted = (draftValue.text.trimEnd() +
                                                     " @${member.id} ").trimStart()
                                                 draftValue = TextFieldValue(
                                                     inserted,
@@ -1107,7 +1106,7 @@ fun WorkspaceScreen(
                                     Modifier.combinedClickable(
                                         onClick = { member?.let { openMember(it) } },
                                         onLongClick = {
-                                            val inserted = (draft.trimEnd() +
+                                            val inserted = (draftValue.text.trimEnd() +
                                                 " @${message.memberId} ").trimStart()
                                             draftValue = TextFieldValue(
                                                 inserted,
@@ -1531,7 +1530,7 @@ fun WorkspaceScreen(
                     cursorBrush = SolidColor(colors.navy),
                     maxLines = 4,
                     decorationBox = { inner ->
-                        if (draft.isEmpty()) {
+                        if (draftValue.text.isEmpty()) {
                             Text(
                                 "Tulis pesan\u2026",
                                 color = colors.muted,
@@ -1547,7 +1546,7 @@ fun WorkspaceScreen(
                     modifier = Modifier
                         .size(42.dp)
                         .clickable {
-                            val text = draft.trim()
+                            val text = draftValue.text.trim()
                             if (text.isEmpty() || busy || uploading) return@clickable
                             busy = true
                             actionError = null
