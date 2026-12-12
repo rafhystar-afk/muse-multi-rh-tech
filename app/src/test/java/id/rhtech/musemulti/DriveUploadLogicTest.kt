@@ -47,7 +47,8 @@ class DriveUploadLogicTest {
             "Ini laporannya @hulk",
             DriveUpload.fileMessageBody("  Ini laporannya @hulk  ")
         )
-        assertTrue(DriveUpload.fileMessageBody("x".repeat(5000)).length == 2000)
+        assertTrue(DriveUpload.fileMessageBody("x".repeat(5000)).length == 5000)
+        assertTrue(DriveUpload.fileMessageBody("x".repeat(150000)).length == 100000)
     }
 
     @Test
