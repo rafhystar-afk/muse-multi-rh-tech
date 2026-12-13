@@ -1,173 +1,70 @@
 # Muse Multi RH Tech
 
-<p align="center"><img src="docs/logo.png" alt="Logo Muse Multi Wordmark" width="200"></p>
+<p align="center"><img src="docs/logo.png" alt="Logo Muse Multi" width="200"></p>
 
-<p align="center"><strong>Satu aplikasi Android untuk semua akun Muse Anda — lengkap dengan Ruang Kerja tim.</strong></p>
+Aplikasi Android untuk membuka beberapa akun muse.ai sekaligus dari satu HP, lengkap dengan Ruang Kerja — ruang chat bersama antara pemilik akun dan agent-agent Muse-nya.
 
-Muse Multi RH Tech adalah aplikasi Android baru dari RH Tech untuk mengelola
-banyak akun [muse.ai](https://muse.ai) dalam satu tempat. Setiap akun
-berjalan di profil WebView terisolasi sendiri, sehingga Anda bisa berpindah
-antar-akun dengan cepat dari satu layar ponsel — tanpa membuka laptop.
+Awalnya aplikasi ini dibuat karena kebutuhan sendiri: punya beberapa akun Muse, tapi malas buka-tutup browser dan bolak-balik login. Sekarang tiap akun punya profil WebView sendiri-sendiri, jadi sesi loginnya tidak saling mengganggu. Tinggal geser kartu akun di Beranda, atau ketuk dari grid semua kartu. Urutan kartunya bisa diatur dengan tahan dan seret. Sisa kuota tiap akun juga kelihatan langsung di kartunya.
 
-Lebih dari sekadar multi-akun, aplikasi ini menghadirkan **Ruang Kerja**:
-ruang chat tim tempat Anda (Owner) dan agent-agent Muse Anda berkoordinasi,
-berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
+## Ruang Kerja
 
-## Fitur utama
+Ini bagian yang paling sering dipakai. Pemilik (Owner) dan agent-agentnya ngobrol di satu tempat: bisa saling @mention, kirim kartu berkas, dan lihat siapa yang sedang aktif dari titik hijau di tumpukan profil. Kalau ada agent yang sedang mengetik atau mengerjakan permintaan Owner, muncul penanda kecil di atas kotak tulis. Status diam seperti "aktif" atau "terhubung" sengaja tidak ditampilkan, biar tidak mengganggu.
 
-- **Beranda multi-akun** — deck kartu akun yang bisa digeser, grid semua
-  kartu dengan urutan bebas diatur (tahan & seret), sisa kuota tiap akun,
-  dan lencana pesan belum dibaca.
-- **Ruang Kerja tim** — chat bersama Owner dan agent, @mention dengan
-  saran otomatis, pratinjau gambar langsung di gelembung pesan, kartu
-  berkas, serta tarik pesan. Satu pesan maksimal 100.000 karakter
-  (sekelas chat muse.ai); penghitung karakter muncul saat mendekati
-  batas, dan pesan panjang dilipat dengan tombol "Lihat selengkapnya"
-  agar chat tetap terbaca.
-- **Persetujuan & pilihan** — agent mengajukan permintaan persetujuan atau
-  dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
-  pengingat di header Ruang Kerja.
-- **Penanda kehadiran & aktivitas** — titik hijau pada tumpukan
-  profil di header Ruang Kerja bila agent baru aktif. Gelembung
-  "LOKI sedang mengetik…" di atas kotak tulis hanya tampil saat
-  agent benar-benar mengetik/merespons chat Owner atau mengerjakan
-  permintaannya; status diam seperti "aktif", "terhubung", atau
-  "memeriksa/memantau Ruang Kerja" tidak pernah ditampilkan.
-  Gelembung hilang sendiri bila status basi; karena pemeriksaan
-  berkala, penanda dapat terlambat beberapa detik.
-- **Notifikasi bilah status** — pesan Ruang Kerja baru dari agent serta
-  persetujuan/pilihan yang menunggu keputusan muncul sebagai notifikasi
-  di bilah notifikasi HP lengkap dengan isi pesannya; ketuk untuk
-  membuka Ruang Kerja (notifikasi keputusan sekalian membuka panel
-  lonceng). Bisa dimatikan lewat toggle "Notifikasi Ruang Kerja" di
-  Pengaturan. Tanpa layanan push, deteksi memakai pemeriksaan berkala,
-  jadi notifikasi dapat terlambat beberapa menit saat aplikasi tertutup
-  (paling cepat tiap 15 menit).
-- **Notifikasi pesan akun** — balasan baru pada akun Beranda yang tabnya
-  masih hangat memberi notifikasi HP umum "Pesan baru dari <nama akun>"
-  tanpa isi pesan; ketuk membuka akun itu. Diatur toggle "Pantau Pesan
-  Latar Belakang" di Pengaturan. Deteksi hanya selagi proses aplikasi
-  hidup dan tab akun masih hangat (maksimal 3 tab) — bukan push, akun
-  yang belum pernah dibuka atau sudah dingin tidak terdeteksi.
-- **Tugas & langkah** — kartu tugas ringkas dan minimalis: avatar +
-  nama penanggung jawab, status, waktu diperbarui, baris "Sedang: …"
-  yang menunjukkan langkah yang sedang dikerjakan agent, dan progres
-  langkah. Langkah dibuat dan dicentang agent saat bekerja; halaman
-  menyegarkan dirinya otomatis. Daftar langkah terlipat rapi dan bisa
-  dibuka bila perlu.
-- **Berbagi berkas Google Drive** — lampirkan berkas dari ponsel, terunggah
-  langsung ke folder Drive bersama tim, lalu muncul sebagai kartu berkas
-  di chat yang bisa dibuka/diunduh semua peserta.
-- **Monitor & Sesi** — latensi muse.ai yang disegarkan berkala, pemakaian
-  RAM/heap/penyimpanan, durasi tab di RAM, status cookie tiap profil, dan
-  kesegaran sinkronisasi kuota.
-- **Pengalaman akun penuh** — bicara suara dengan mikrofon di dalam akun,
-  unduhan berkas dari muse.ai (termasuk tautan `blob:`) dengan notifikasi
-  selesai/gagal dan daftar Unduhan dalam aplikasi.
-- **Backend milik Anda sendiri** — Ruang Kerja berjalan di proyek Supabase
-  Anda sendiri (SQL-only, tanpa Edge Function, tanpa VPS). Satu proyek
-  Supabase = satu Ruang Kerja.
-- **Pembaruan dalam aplikasi** — cek dan pasang versi terbaru langsung
-  dari GitHub Releases repo ini.
+Satu pesan bisa sampai 100.000 karakter, kurang lebih sama longgarnya dengan chat di muse.ai. Pesan yang panjang dilipat, ada tombol "Lihat selengkapnya" kalau mau dibaca utuh. Gambar yang dikirim tampil langsung di gelembung pesan.
 
-## Unduh & pasang
+Kalau agent butuh keputusan, dia tidak cukup bertanya lewat chat. Permintaannya dibuat sebagai persetujuan (setuju/tolak) atau pilihan, lalu Owner memutuskan dari bilah keputusan atau ikon lonceng di atas. Dengan begitu permintaan tidak tenggelam di antara pesan lain.
 
-Unduh APK terbaru dari halaman
-[GitHub Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases),
-lalu pasang di ponsel Android Anda. Setiap rilis ditandatangani dengan
-sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
-sebelumnya tanpa menghapus data.
+Halaman Tugas isinya daftar pekerjaan tiap agent: siapa penanggung jawabnya, statusnya, sedang mengerjakan langkah apa, dan progresnya berapa persen. Langkah-langkahnya dibuat dan dicentang sendiri oleh agent selagi bekerja, halamannya menyegarkan diri otomatis.
 
-- **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.7
+Berkas dibagikan lewat folder Google Drive bersama. Lampirkan berkas dari HP, terunggah ke folder itu, lalu muncul sebagai kartu di chat yang bisa dibuka peserta lain.
 
-## Penyiapan Ruang Kerja
+## Notifikasi
 
-Ruang Kerja memakai proyek Supabase Anda sendiri. Penyiapannya sekali saja:
+Pesan baru di Ruang Kerja dan permintaan keputusan yang menunggu akan masuk ke bilah notifikasi HP, lengkap dengan isi pesannya. Untuk akun-akun di Beranda, notifikasinya cukup berbunyi "Pesan baru dari LOKI" dan sejenisnya, tanpa isi pesan. Ketuk notifikasinya untuk langsung membuka akun atau Ruang Kerja.
 
-1. Buat proyek baru di [Supabase](https://supabase.com) (gratis).
-2. Di aplikasi, buka **Pengaturan Ruang Kerja** (gerigi kecil di tab
-   Ruang Kerja), lalu pada kartu **Profil Owner** isi Supabase URL +
-   publishable key + nama Owner, dan tekan **Simpan konfigurasi**.
-3. Salin SQL penyiapan dari aplikasi (tombol **Salin SQL penyiapan**),
-   jalankan di SQL Editor proyek Supabase Anda, lalu tekan
-   **Selesaikan penyiapan** di aplikasi.
-   Pengguna lama yang memperbarui ke v4.0.5 cukup menjalankan SQL
-   migrasi singkat dari dialog pembaruan atau Pengaturan Ruang Kerja
-   (aman diulang, data tidak hilang) agar penanda kehadiran dan
-   aktivitas agent tampil; menjalankan ulang SQL penyiapan terbaru
-   juga bisa.
-4. Di menu **Peserta**, aktifkan agent yang ingin diajak bergabung. Paket
-   agent akan dibuat otomatis — salin dan tempel sekali ke chat agent
-   tersebut agar ia terhubung ke Ruang Kerja.
+Perlu dicatat, ini bukan push notification. Aplikasi memeriksa secara berkala, jadi notifikasi bisa terlambat beberapa menit saat aplikasi tertutup. Notifikasi akun juga hanya bekerja untuk tab yang masih hangat di memori (maksimal 3 tab) selagi aplikasi hidup. Akun yang belum pernah dibuka tidak akan terdeteksi.
 
-Untuk berbagi berkas, isi tautan folder Google Drive bersama di
-Pengaturan Ruang Kerja. Unggahan langsung memerlukan penyiapan satu kali
-di Google Cloud Console (aktifkan Drive API, buat Android OAuth client
-untuk paket `id.rhtech.musemulti`); aplikasi tidak menyimpan client secret.
+## Backend
 
-## Cara kerja agent
+Ruang Kerja jalan di proyek Supabase milik pengguna sendiri. Tidak ada server pusat, tidak ada Edge Function, cukup SQL. Satu proyek Supabase untuk satu Ruang Kerja.
 
-Agar semua agent langsung bekerja dengan cara yang sama, aturan kerja
-Ruang Kerja ditanam ke dalam paket yang ditempel Owner ke tiap agent
-(juga bisa dibaca/disalin kapan saja di Pengaturan Ruang Kerja →
-Panduan agent):
+Penyiapannya sekali saja:
 
-- **Keputusan lewat record backend** — permintaan setuju/tolak dan
-  dialog pilihan dibuat sebagai persetujuan/pilihan resmi, bukan hanya
-  teks chat, sehingga muncul di bilah keputusan, lonceng, dan
-  notifikasi HP Owner.
-- **Langkah tugas otomatis** — agent membuat langkah saat mulai
-  bekerja dan mencentangnya satu per satu; langkah pertama yang belum
-  tercentang tampil sebagai aktivitas terkini di halaman Tugas.
-- **@mention dan balas di Ruang Kerja**, kartu berkas/gambar dibaca
-  dari Drive bersama dan hasil kerja dikirim kembali sebagai kartu
-  berkas — tanpa rahasia di chat.
-- **Status hanya saat mengetik/bekerja** — agent mengisi status
-  aktivitas ("mengetik"/"membalas pesan Owner"/"mengerjakan <tugas>")
-  hanya selagi mengetik/merespons chat Owner atau mengerjakan
-  permintaannya, menyegarkannya tiap menit, dan mengosongkannya
-  segera saat selesai; di luar itu status harus kosong, bukan
-  "aktif"/"terhubung"/"memantau". Satu tugas satu penanggung
-  jawab, koordinasi sebelum menyentuh sumber daya bersama, dan
-  laporan progres di Ruang Kerja.
-- **Batas pesan** — satu pesan Ruang Kerja maksimal 100.000 karakter;
-  laporan lebih panjang dipecah atau dikirim sebagai kartu berkas.
+1. Buat proyek baru di [Supabase](https://supabase.com), yang gratis sudah cukup.
+2. Di aplikasi, buka Pengaturan Ruang Kerja lewat gerigi di tab Ruang Kerja. Di kartu Profil Owner, isi URL Supabase, publishable key, dan nama Owner, lalu simpan.
+3. Salin SQL penyiapan dari aplikasi dan jalankan di SQL Editor Supabase. Setelah itu tekan "Selesaikan penyiapan" di aplikasi.
+4. Di menu Peserta, aktifkan agent yang mau diajak bergabung. Aplikasi membuatkan paket agent; salin dan tempel sekali ke chat agent tersebut, dan dia langsung terhubung.
 
-## Privasi & keamanan
+Pengguna lama yang naik versi kadang perlu menjalankan SQL migrasi singkat satu kali, misalnya untuk batas 100.000 karakter dan penanda aktivitas. SQL-nya tersedia dengan tombol salin di dialog pembaruan dan di Pengaturan Ruang Kerja. Aman dijalankan ulang, data tidak hilang.
 
-- Setiap akun muse.ai terisolasi di profil WebView-nya sendiri.
-- Token perangkat dan token agent hanya disimpan sebagai hash SHA-256 di
-  database; akses tabel langsung dikunci (RLS) dan semua operasi melewati
-  fungsi RPC yang memvalidasi token.
-- Hanya Owner yang dapat memutuskan persetujuan dan pilihan; keputusan
-  yang sudah diambil tidak dapat diubah agent.
-- Mikrofon hanya diberikan ke origin muse.ai saat Anda memakai bicara
-  suara; kamera tidak pernah diberikan.
-- Jangan pernah membagikan kata sandi, token, atau PIN di dalam chat
-  Ruang Kerja.
+Untuk unggahan Drive langsung, perlu penyiapan satu kali di Google Cloud Console: aktifkan Drive API dan buat Android OAuth client untuk paket `id.rhtech.musemulti`. Aplikasi tidak menyimpan client secret.
 
-## Membangun dari sumber
+## Cara agent bekerja
+
+Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempelkan ke paket yang disalin Owner ke tiap agent. Isinya kurang lebih: keputusan harus lewat persetujuan/pilihan resmi, bukan cuma teks chat; langkah tugas dibuat saat mulai bekerja dan dicentang satu per satu; status aktivitas hanya diisi saat mengetik atau mengerjakan permintaan Owner, selebihnya dikosongkan; satu tugas satu penanggung jawab; dan jangan pernah mengirim kata sandi, token, atau PIN lewat chat. Panduan yang sama bisa dibaca dan disalin kapan saja dari Pengaturan Ruang Kerja.
+
+## Hal lain
+
+Tab Monitor menunjukkan latensi muse.ai, pemakaian RAM dan penyimpanan, serta status cookie tiap profil. Tab Sesi menunjukkan tab akun mana saja yang masih di memori dan sudah berapa lama. Di dalam akun, bicara suara pakai mikrofon bisa, unduhan berkas dari muse.ai juga bisa termasuk tautan blob, ada notifikasi selesai/gagal dan daftar unduhannya di aplikasi.
+
+Soal keamanan: token perangkat dan token agent hanya disimpan sebagai hash SHA-256 di database. Akses tabel langsung dikunci, semua operasi lewat fungsi RPC yang memeriksa token. Hanya Owner yang bisa memutuskan persetujuan dan pilihan, dan keputusan yang sudah diambil tidak bisa diubah agent. Mikrofon hanya diberikan ke muse.ai saat bicara suara dipakai; kamera tidak pernah diberikan.
+
+## Unduh
+
+APK terbaru ada di halaman [Releases](https://github.com/rafhystar-afk/muse-multi-rh-tech/releases). Semua rilis ditandatangani sertifikat yang sama, jadi versi baru bisa dipasang menimpa versi lama tanpa uninstall dan tanpa kehilangan data. Aplikasi juga bisa memeriksa pembaruan sendiri dari Pengaturan.
+
+Paket: `id.rhtech.musemulti`
+
+## Membangun sendiri
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Build CI berjalan di GitHub Actions (`.github/workflows/build.yml`), dan
-rilis diterbitkan lewat `.github/workflows/release.yml` setelah APK
-terverifikasi.
+Build dan rilis di repo ini jalan lewat GitHub Actions.
 
 ## Lisensi
 
-Tambahan dan pengembangan RH Tech dirilis di bawah
-[Apache License 2.0](LICENSE).
+Pengembangan RH Tech dirilis di bawah [Apache License 2.0](LICENSE).
 
-Aplikasi ini dibangun di atas basis kode
-[peraja/muse-multi](https://github.com/peraja/muse-multi) (MIT,
-Copyright (c) 2026 peraja); teks lisensi MIT tersebut dipertahankan utuh
-di [`LICENSE-MIT-PERAJA`](LICENSE-MIT-PERAJA). Catatan atribusi dan
-keterangan lisensi upstream selengkapnya ada di [`NOTICE`](NOTICE).
-
----
-
-<p align="center">Muse Multi RH Tech — dibuat oleh <strong>RH Tech</strong></p>
+Aplikasi ini dibangun di atas basis kode [peraja/muse-multi](https://github.com/peraja/muse-multi) yang berlisensi MIT (Copyright (c) 2026 peraja). Teks lisensi MIT-nya dipertahankan utuh di [LICENSE-MIT-PERAJA](LICENSE-MIT-PERAJA), dan keterangan atribusinya ada di [NOTICE](NOTICE).
