@@ -368,7 +368,7 @@ fun SettingsPage(
                         SettingsToggleRow(
                             icon = Icons.Rounded.MarkChatUnread,
                             title = "Pantau Pesan Latar Belakang",
-                            subtitle = "Tab akun tetap aktif di latar belakang untuk badge pesan di dalam aplikasi",
+                            subtitle = "Tab akun tetap aktif di latar belakang: badge pesan + notifikasi HP \"Pesan baru dari <nama akun>\" (tanpa isi pesan). Hanya tab yang masih hangat selagi aplikasi hidup — bukan push",
                             checked = backgroundMonitorEnabled,
                             onCheckedChange = onToggleBackgroundMonitor
                         )

@@ -20,7 +20,14 @@ data class MemberRecord(
     val isOwner: Boolean,
     /** Terakhir kali agent memakai tokennya (heartbeat/snapshot/kirim).
      *  Kosong bila token belum pernah dipakai. */
-    val lastActiveAt: String = ""
+    val lastActiveAt: String = "",
+    /** v4.0.5: aktivitas terkini agent dari heartbeat
+     *  (mis. "mengetik", "mengerjakan pengisian nilai"). Kosong bila
+     *  agent diam/selesai atau backend belum dimigrasi. */
+    val statusText: String = "",
+    /** Kapan status_text terakhir diperbarui (ISO); dipakai untuk
+     *  kedaluwarsa gelembung aktivitas. */
+    val statusUpdatedAt: String = ""
 )
 
 data class MessageRecord(
@@ -229,7 +236,9 @@ object WorkspaceApi {
                     role = item.stringOrDefault("role", "Agent"),
                     colorHex = item.stringOrDefault("color_hex", "#64748B"),
                     isOwner = item.optBoolean("is_owner", false),
-                    lastActiveAt = item.stringOrEmpty("last_active_at")
+                    lastActiveAt = item.stringOrEmpty("last_active_at"),
+                    statusText = item.stringOrEmpty("status_text"),
+                    statusUpdatedAt = item.stringOrEmpty("status_updated_at")
                 )
             },
             messages = List(messages.length()) { index ->

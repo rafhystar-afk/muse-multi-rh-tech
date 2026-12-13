@@ -2833,6 +2833,50 @@ private fun AppUpdateDialog(
                     }
                 }
 
+                // v4.0.5: catatan penanda kehadiran + SQL migrasi
+                // singkat dengan tombol salin, pola yang sama.
+                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.5", updateInfo.latestVersion)) {
+                    val clipboard = LocalClipboardManager.current
+                    var presenceSqlCopied by remember { mutableStateOf(false) }
+                    Text(
+                        text = id.rhtech.musemulti.PRESENCE_UPDATE_NOTE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MuseColors.SurfaceSoft,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                    ) {
+                        Text(
+                            text = id.rhtech.musemulti.PRESENCE_MIGRATION_SQL,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        )
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(
+                            AnnotatedString(
+                                id.rhtech.musemulti.PRESENCE_MIGRATION_SQL
+                            )
+                        )
+                        presenceSqlCopied = true
+                    }) {
+                        Text(
+                            if (presenceSqlCopied) "SQL tersalin" else "Salin SQL",
+                            color = MuseColors.Accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 if (updateInfo.apkSizeBytes > 0L) {
                     Text(
                         text = "Ukuran file: ${formatBytes(updateInfo.apkSizeBytes)}",

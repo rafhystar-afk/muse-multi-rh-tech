@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * Salin SQL penyiapan (alpha.14): salinan harus LENGKAP — seluruh
- * 1.321 baris aset, berakhir dengan select "backend siap", placeholder
+ * 1.328 baris aset, berakhir dengan select "backend siap", placeholder
  * terganti hash 64 hex, tanpa pemotongan.
  */
 class SetupSqlTest {
@@ -28,7 +28,7 @@ class SetupSqlTest {
         val asset = assetText()
         val hash = "a".repeat(64)
         val sql = renderSetupSql(asset, hash)
-        assertEquals(1321, setupSqlLineCount(asset))
+        assertEquals(1328, setupSqlLineCount(asset))
         assertEquals(setupSqlLineCount(asset), setupSqlLineCount(sql))
         assertTrue(sql.trimEnd().endsWith(SETUP_SQL_LAST_LINE))
         assertFalse(sql.contains("__BOOTSTRAP_HASH__"))
@@ -38,6 +38,9 @@ class SetupSqlTest {
         assertTrue(asset.contains("messages_body_check"))
         assertTrue(asset.contains("Pesan harus 1-100000 karakter"))
         assertFalse(asset.contains("char_length(body) between 1 and 2000"))
+        // v4.0.5: snapshot mengembalikan status aktivitas anggota.
+        assertTrue(asset.contains("'status_text', coalesce(s.status_text, '')"))
+        assertTrue(asset.contains("'status_updated_at', s.updated_at"))
         // Tidak terpotong: panjang hanya berubah sebesar selisih
         // placeholder -> hash pada setiap kemunculan.
         val occurrences = asset.split("__BOOTSTRAP_HASH__").size - 1

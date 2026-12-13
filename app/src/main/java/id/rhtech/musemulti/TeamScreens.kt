@@ -104,6 +104,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -470,7 +471,12 @@ Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
 5. Jaga status Anda tetap mutakhir: kirim mm_agent_heartbeat
    berkala dengan p_status_text yang menggambarkan pekerjaan
    terkini, dan periksa Ruang Kerja secara berkala
-   (mm_agent_snapshot) untuk pesan dan tugas baru.
+   (mm_agent_snapshot) untuk pesan dan tugas baru. Penanda
+   kehadiran dan gelembung aktivitas di aplikasi Owner membaca
+   status ini: isi p_status_text saat mulai bekerja atau menyusun
+   balasan (mis. "mengetik" atau "mengerjakan <tugas>"), segarkan
+   minimal tiap menit selagi bekerja, dan kosongkan ("") begitu
+   selesai atau diam — status basi hilang sendiri dari aplikasi.
 6. Satu tugas satu penanggung jawab. Jangan mengerjakan tugas milik
    agent lain dan koordinasikan dulu sebelum menyentuh sumber daya
    bersama (situs, database, berkas yang sama) agar tidak bentrok.
@@ -770,6 +776,17 @@ fun WorkspaceScreen(
     }
     var lastSeenMessageId by rememberSaveable { mutableStateOf<Long?>(null) }
     val pullState = rememberPullToRefreshState()
+    // v4.0.5: jam kehadiran menyegar berkala agar titik hijau dan
+    // gelembung aktivitas kedaluwarsa sendiri tanpa polling baru.
+    var presenceNowMs by remember {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            presenceNowMs = System.currentTimeMillis()
+        }
+    }
 
     suspend fun refresh() {
         try {
@@ -1155,6 +1172,65 @@ fun WorkspaceScreen(
                 )
             }
         }
+        // v4.0.5: baris kehadiran seperti grup asli — avatar tiap
+        // peserta dengan titik hijau bila aktif <= 2 menit, redup
+        // bila lama tidak terdengar. Ketuk membuka akun agent.
+        snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(orderedMembersForStack(members), key = { it.id }) { member ->
+                    val online = member.isOwner ||
+                        isPresenceOnline(member.lastActiveAt, presenceNowMs)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { openMember(member) }
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                    ) {
+                        Box {
+                            Box(
+                                Modifier.alpha(if (online) 1f else 0.35f)
+                            ) {
+                                AvatarBadge(
+                                    member.displayName.take(1).uppercase(),
+                                    parseHexColor(member.colorHex, colors.navy),
+                                    34
+                                )
+                            }
+                            if (online) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.green)
+                                        .border(1.5.dp, colors.canvas, CircleShape)
+                                )
+                            }
+                        }
+                        Text(
+                            member.displayName,
+                            color = if (online) colors.ink else colors.muted,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (online) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 56.dp)
+                        )
+                    }
+                }
+            }
+        }
         if (snapshot == null && !loadFailed) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.navy)
@@ -1519,6 +1595,65 @@ fun WorkspaceScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+        // v4.0.5: gelembung aktivitas agent di atas composer —
+        // "LOKI sedang mengetik…" dengan titik beranimasi; hilang
+        // sendiri bila status basi (> 3 menit) atau dikosongkan.
+        workspaceActivityText(
+            snapshot?.members.orEmpty(), config.owner.memberId, presenceNowMs
+        )?.let { activity ->
+            var dotTick by remember { mutableStateOf(0) }
+            LaunchedEffect(activity) {
+                while (true) {
+                    delay(450)
+                    dotTick = (dotTick + 1) % 3
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .padding(start = 16.dp, top = 4.dp, bottom = 2.dp)
+                    .widthIn(max = 340.dp),
+                shape = RoundedCornerShape(
+                    topStart = 16.dp, topEnd = 16.dp,
+                    bottomStart = 4.dp, bottomEnd = 16.dp
+                ),
+                color = colors.card,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, colors.line
+                )
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(3) { index ->
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        colors.muted.copy(
+                                            alpha = if (index == dotTick) {
+                                                1f
+                                            } else {
+                                                0.35f
+                                            }
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                    Text(
+                        activity,
+                        color = colors.muted,
+                        fontSize = 12.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -4068,6 +4203,46 @@ fun WorkspaceSettingsScreen(
                                 AnnotatedString(MESSAGE_LIMIT_MIGRATION_SQL)
                             )
                             migrationNotice = "SQL migrasi tersalin."
+                        }
+                        NoticeError(dark, migrationNotice, null)
+                    }
+                }
+            }
+            item {
+                // v4.0.5: penanda kehadiran + aktivitas agent; SQL
+                // migrasi singkat agar backend lama ikut mengirim
+                // status_text pada snapshot.
+                NovuCard(dark) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle(
+                            dark,
+                            "Penanda kehadiran & aktivitas agent",
+                            "Titik hijau dan gelembung \u201csedang " +
+                                "mengetik/mengerjakan\u201d di Ruang Kerja."
+                        )
+                        Text(
+                            "Backend yang dibuat sebelum v4.0.5 belum " +
+                                "mengirim status aktivitas agent ke " +
+                                "aplikasi. Untuk mengaktifkannya, salin " +
+                                "SQL migrasi singkat di bawah ini, " +
+                                "tempel di Supabase SQL Editor proyek " +
+                                "Anda, lalu jalankan (Run) satu kali. " +
+                                "Aman dijalankan ulang dan tidak " +
+                                "menghapus data. Instalasi baru tidak " +
+                                "perlu langkah ini.",
+                            color = colors.muted,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            PRESENCE_MIGRATION_SQL,
+                            color = colors.ink,
+                            fontSize = 11.5.sp
+                        )
+                        GhostButton(dark, "Salin SQL migrasi kehadiran") {
+                            clipboard.setText(
+                                AnnotatedString(PRESENCE_MIGRATION_SQL)
+                            )
+                            migrationNotice = "SQL migrasi kehadiran tersalin."
                         }
                         NoticeError(dark, migrationNotice, null)
                     }

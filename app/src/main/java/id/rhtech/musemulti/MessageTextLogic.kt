@@ -118,3 +118,46 @@ internal const val MESSAGE_LIMIT_UPDATE_NOTE =
         "SQL Editor proyek Supabase Anda, lalu jalankan (Run). " +
         "Aman dijalankan ulang dan tidak menghapus data. SQL yang " +
         "sama juga tersedia kapan saja di Pengaturan Ruang Kerja."
+
+/**
+ * SQL migrasi singkat v4.0.5 untuk backend Ruang Kerja yang sudah
+ * berjalan: snapshot ikut mengembalikan status_text + waktu
+ * perbaruannya per anggota, agar penanda kehadiran dan gelembung
+ * "sedang mengetik/mengerjakan" tampil di aplikasi. Ditampilkan di
+ * dialog pembaruan dan Pengaturan Ruang Kerja dengan tombol salin.
+ * Idempoten — aman dijalankan ulang, tidak menghapus data.
+ */
+internal val PRESENCE_MIGRATION_SQL = """
+create or replace function public.mm_members_json()
+returns jsonb
+language sql
+security definer
+set search_path = public, extensions
+as ${'$'}${'$'}
+    select coalesce(jsonb_agg(jsonb_build_object(
+        'member_id', m.member_id,
+        'display_name', m.display_name,
+        'role', m.role,
+        'color_hex', m.color_hex,
+        'is_owner', m.is_owner,
+        'last_active_at', s.last_active_at,
+        'status_text', coalesce(s.status_text, ''),
+        'status_updated_at', s.updated_at
+    ) order by m.is_owner desc, m.display_name), '[]'::jsonb)
+    from public.members m
+    left join public.member_status s on s.member_id = m.member_id
+${'$'}${'$'};
+""".trimIndent()
+
+/** Catatan pembaruan v4.0.5 yang tampil di dialog update. */
+internal const val PRESENCE_UPDATE_NOTE =
+    "Baru di v4.0.5: penanda kehadiran dan aktivitas agent di " +
+        "Ruang Kerja (titik hijau + gelembung \"sedang " +
+        "mengetik/mengerjakan\"), serta notifikasi HP \"Pesan baru " +
+        "dari <nama akun>\" untuk akun Beranda. Backend Ruang Kerja " +
+        "yang sudah berjalan perlu migrasi SQL singkat satu kali di " +
+        "Supabase SQL Editor agar penanda aktivitas tampil. Salin " +
+        "SQL di bawah ini, tempel di SQL Editor proyek Supabase " +
+        "Anda, lalu jalankan (Run). Aman dijalankan ulang dan tidak " +
+        "menghapus data. SQL yang sama juga tersedia kapan saja di " +
+        "Pengaturan Ruang Kerja."

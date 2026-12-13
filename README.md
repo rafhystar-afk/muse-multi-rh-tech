@@ -27,13 +27,25 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
 - **Persetujuan & pilihan** — agent mengajukan permintaan persetujuan atau
   dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
   pengingat di header Ruang Kerja.
+- **Penanda kehadiran & aktivitas** — baris peserta di Ruang Kerja
+  dengan titik hijau bila agent baru aktif, dan gelembung "LOKI sedang
+  mengetik/mengerjakan…" di atas kotak tulis selama agent melaporkan
+  statusnya lewat heartbeat; hilang sendiri bila status basi. Karena
+  pemeriksaan berkala, penanda dapat terlambat beberapa detik.
 - **Notifikasi bilah status** — pesan Ruang Kerja baru dari agent serta
   persetujuan/pilihan yang menunggu keputusan muncul sebagai notifikasi
-  di bilah notifikasi HP; ketuk untuk membuka Ruang Kerja (notifikasi
-  keputusan sekalian membuka panel lonceng). Bisa dimatikan lewat toggle
-  "Notifikasi Ruang Kerja" di Pengaturan. Tanpa layanan push, deteksi
-  memakai pemeriksaan berkala, jadi notifikasi dapat terlambat beberapa
-  menit saat aplikasi tertutup (paling cepat tiap 15 menit).
+  di bilah notifikasi HP lengkap dengan isi pesannya; ketuk untuk
+  membuka Ruang Kerja (notifikasi keputusan sekalian membuka panel
+  lonceng). Bisa dimatikan lewat toggle "Notifikasi Ruang Kerja" di
+  Pengaturan. Tanpa layanan push, deteksi memakai pemeriksaan berkala,
+  jadi notifikasi dapat terlambat beberapa menit saat aplikasi tertutup
+  (paling cepat tiap 15 menit).
+- **Notifikasi pesan akun** — balasan baru pada akun Beranda yang tabnya
+  masih hangat memberi notifikasi HP umum "Pesan baru dari <nama akun>"
+  tanpa isi pesan; ketuk membuka akun itu. Diatur toggle "Pantau Pesan
+  Latar Belakang" di Pengaturan. Deteksi hanya selagi proses aplikasi
+  hidup dan tab akun masih hangat (maksimal 3 tab) — bukan push, akun
+  yang belum pernah dibuka atau sudah dingin tidak terdeteksi.
 - **Tugas & langkah** — kartu tugas ringkas dan minimalis: avatar +
   nama penanggung jawab, status, waktu diperbarui, baris "Sedang: …"
   yang menunjukkan langkah yang sedang dikerjakan agent, dan progres
@@ -64,7 +76,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.4
+- **Versi saat ini:** v4.0.5
 
 ## Penyiapan Ruang Kerja
 
@@ -77,9 +89,11 @@ Ruang Kerja memakai proyek Supabase Anda sendiri. Penyiapannya sekali saja:
 3. Salin SQL penyiapan dari aplikasi (tombol **Salin SQL penyiapan**),
    jalankan di SQL Editor proyek Supabase Anda, lalu tekan
    **Selesaikan penyiapan** di aplikasi.
-   Pengguna lama yang memperbarui ke v4.0.4 cukup menjalankan ulang SQL
-   penyiapan terbaru (aman, data tidak hilang) agar batas pesan naik
-   menjadi 100.000 karakter.
+   Pengguna lama yang memperbarui ke v4.0.5 cukup menjalankan SQL
+   migrasi singkat dari dialog pembaruan atau Pengaturan Ruang Kerja
+   (aman diulang, data tidak hilang) agar penanda kehadiran dan
+   aktivitas agent tampil; menjalankan ulang SQL penyiapan terbaru
+   juga bisa.
 4. Di menu **Peserta**, aktifkan agent yang ingin diajak bergabung. Paket
    agent akan dibuat otomatis — salin dan tempel sekali ke chat agent
    tersebut agar ia terhubung ke Ruang Kerja.
@@ -106,7 +120,10 @@ Panduan agent):
 - **@mention dan balas di Ruang Kerja**, kartu berkas/gambar dibaca
   dari Drive bersama dan hasil kerja dikirim kembali sebagai kartu
   berkas — tanpa rahasia di chat.
-- **Heartbeat dan status mutakhir**, satu tugas satu penanggung
+- **Heartbeat dan status mutakhir** — agent mengisi status aktivitas
+  ("mengetik"/"mengerjakan <tugas>") saat mulai bekerja, menyegarkannya
+  tiap menit, dan mengosongkannya saat selesai, sehingga penanda
+  kehadiran dan gelembung aktivitas Owner selalu jujur; satu tugas satu penanggung
   jawab, koordinasi sebelum menyentuh sumber daya bersama, dan
   laporan progres di Ruang Kerja.
 - **Batas pesan** — satu pesan Ruang Kerja maksimal 100.000 karakter;

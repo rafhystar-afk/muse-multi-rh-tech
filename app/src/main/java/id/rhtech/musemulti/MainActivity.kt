@@ -435,8 +435,46 @@ class MainActivity : ComponentActivity() {
                                 onIncomingMessage = { _ ->
                                     val isForegroundAccount = activeAccountId == account.id
                                     if (!isForegroundAccount) {
-                                        // Show in-app message icon badge only (no OS status-bar notification)
                                         updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                                        // v4.0.5: notifikasi HP umum
+                                        // "Pesan baru dari <NAMA>" —
+                                        // isi pesan akun TIDAK pernah
+                                        // ditampilkan (hanya Ruang
+                                        // Kerja yang menampilkan isi
+                                        // langsung). Ketuk membuka
+                                        // akun itu. Anti-banjir per
+                                        // akun; deteksi hanya untuk
+                                        // tab hangat selagi proses
+                                        // aplikasi hidup, bukan push.
+                                        val prefs = getSharedPreferences(
+                                            "muse_app_prefs", MODE_PRIVATE
+                                        )
+                                        val lastNotifiedMs = prefs.getLong(
+                                            "account_notify_ms_" + account.id, 0L
+                                        )
+                                        val nowMs = System.currentTimeMillis()
+                                        if (shouldNotifyAccountMessage(
+                                                monitorEnabled = backgroundMonitorEnabled,
+                                                isForegroundAccount = false,
+                                                lastNotifiedMs = lastNotifiedMs,
+                                                nowMs = nowMs
+                                            )
+                                        ) {
+                                            prefs.edit().putLong(
+                                                "account_notify_ms_" + account.id,
+                                                nowMs
+                                            ).apply()
+                                            val label = accounts.firstOrNull {
+                                                it.id == account.id
+                                            }?.label ?: account.label
+                                            MuseNotificationHelper
+                                                .showIncomingMessage(
+                                                    this@MainActivity,
+                                                    account.id,
+                                                    label,
+                                                    accountMessageNotificationText(label)
+                                                )
+                                        }
                                     }
                                 },
                                 onApprovalsUpdated = { count ->
@@ -710,6 +748,10 @@ class MainActivity : ComponentActivity() {
         accountRepository.recordDailyOpen()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
+        // v4.0.5: akun dibuka = pesan terbaca; watermark notifikasi
+        // direset agar pesan berikutnya memberi tahu lagi.
+        getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+            .edit().remove("account_notify_ms_" + account.id).apply()
         activeAccountId = account.id
         webViewManager.setAccountBackgroundState(account.id, inBackground = false)
     }

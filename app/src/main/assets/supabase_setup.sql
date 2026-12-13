@@ -363,8 +363,13 @@ $$;
 -- baru siap (belum pernah memakai token) dari agent yang sudah
 -- ditempel/terhubung (pernah memakai token). last_active_at diisi oleh
 -- mm_require_member pada setiap panggilan RPC agent (heartbeat,
--- snapshot, kirim pesan). Perubahan ini hanya menambah satu kolom
--- pada JSON; struktur lain tidak berubah.
+-- snapshot, kirim pesan).
+-- v4.0.5: ikut mengembalikan status_text + status_updated_at
+-- (member_status.updated_at) untuk penanda kehadiran dan gelembung
+-- "sedang mengetik/mengerjakan" di aplikasi. status_text diisi agent
+-- lewat mm_agent_heartbeat(p_status_text). Backend lama cukup
+-- menjalankan ulang SQL ini atau SQL migrasi singkat v4.0.5
+-- (create or replace fungsi ini saja); aman diulang, data utuh.
 create or replace function public.mm_members_json()
 returns jsonb
 language sql
@@ -377,7 +382,9 @@ as $$
         'role', m.role,
         'color_hex', m.color_hex,
         'is_owner', m.is_owner,
-        'last_active_at', s.last_active_at
+        'last_active_at', s.last_active_at,
+        'status_text', coalesce(s.status_text, ''),
+        'status_updated_at', s.updated_at
     ) order by m.is_owner desc, m.display_name), '[]'::jsonb)
     from public.members m
     left join public.member_status s on s.member_id = m.member_id
