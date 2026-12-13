@@ -2835,7 +2835,7 @@ private fun AppUpdateDialog(
 
                 // v4.0.5: catatan penanda kehadiran + SQL migrasi
                 // singkat dengan tombol salin, pola yang sama.
-                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.6", updateInfo.latestVersion)) {
+                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.7", updateInfo.latestVersion)) {
                     val clipboard = LocalClipboardManager.current
                     var presenceSqlCopied by remember { mutableStateOf(false) }
                     Text(

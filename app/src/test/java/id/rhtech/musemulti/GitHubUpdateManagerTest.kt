@@ -116,6 +116,15 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v4.0.5", "4.0.6"))
     }
 
+    // v4.0.7 (filter gelembung aktivitas) lebih baru dari v4.0.6;
+    // terpasang 4.0.7 tidak ditawari update hantu.
+    @Test
+    fun v407IsNewerThanV406() {
+        assertTrue(isUpdateAvailable("v4.0.7", "4.0.6"))
+        assertFalse(isUpdateAvailable("v4.0.7", "4.0.7"))
+        assertFalse(isUpdateAvailable("v4.0.6", "4.0.7"))
+    }
+
     @Test
     fun normalizeTagVersionKeepsAlphaSuffix() {
         assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))

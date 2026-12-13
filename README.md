@@ -28,11 +28,13 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
   dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
   pengingat di header Ruang Kerja.
 - **Penanda kehadiran & aktivitas** — titik hijau pada tumpukan
-  profil di header Ruang Kerja bila agent baru aktif, dan gelembung
-  "LOKI sedang
-  mengetik/mengerjakan…" di atas kotak tulis selama agent melaporkan
-  statusnya lewat heartbeat; hilang sendiri bila status basi. Karena
-  pemeriksaan berkala, penanda dapat terlambat beberapa detik.
+  profil di header Ruang Kerja bila agent baru aktif. Gelembung
+  "LOKI sedang mengetik…" di atas kotak tulis hanya tampil saat
+  agent benar-benar mengetik/merespons chat Owner atau mengerjakan
+  permintaannya; status diam seperti "aktif", "terhubung", atau
+  "memeriksa/memantau Ruang Kerja" tidak pernah ditampilkan.
+  Gelembung hilang sendiri bila status basi; karena pemeriksaan
+  berkala, penanda dapat terlambat beberapa detik.
 - **Notifikasi bilah status** — pesan Ruang Kerja baru dari agent serta
   persetujuan/pilihan yang menunggu keputusan muncul sebagai notifikasi
   di bilah notifikasi HP lengkap dengan isi pesannya; ketuk untuk
@@ -77,7 +79,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.6
+- **Versi saat ini:** v4.0.7
 
 ## Penyiapan Ruang Kerja
 
@@ -121,10 +123,12 @@ Panduan agent):
 - **@mention dan balas di Ruang Kerja**, kartu berkas/gambar dibaca
   dari Drive bersama dan hasil kerja dikirim kembali sebagai kartu
   berkas — tanpa rahasia di chat.
-- **Heartbeat dan status mutakhir** — agent mengisi status aktivitas
-  ("mengetik"/"mengerjakan <tugas>") saat mulai bekerja, menyegarkannya
-  tiap menit, dan mengosongkannya saat selesai, sehingga penanda
-  kehadiran dan gelembung aktivitas Owner selalu jujur; satu tugas satu penanggung
+- **Status hanya saat mengetik/bekerja** — agent mengisi status
+  aktivitas ("mengetik"/"membalas pesan Owner"/"mengerjakan <tugas>")
+  hanya selagi mengetik/merespons chat Owner atau mengerjakan
+  permintaannya, menyegarkannya tiap menit, dan mengosongkannya
+  segera saat selesai; di luar itu status harus kosong, bukan
+  "aktif"/"terhubung"/"memantau". Satu tugas satu penanggung
   jawab, koordinasi sebelum menyentuh sumber daya bersama, dan
   laporan progres di Ruang Kerja.
 - **Batas pesan** — satu pesan Ruang Kerja maksimal 100.000 karakter;

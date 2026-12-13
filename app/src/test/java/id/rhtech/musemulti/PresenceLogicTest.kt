@@ -103,6 +103,53 @@ class PresenceLogicTest {
     }
 
     @Test
+    fun `gelembung hanya untuk mengetik merespons mengerjakan`() {
+        // Tampil: mengetik/merespons/membalas/mengerjakan dsb.
+        assertTrue(isTypingOrWorkingStatus("mengetik…"))
+        assertTrue(isTypingOrWorkingStatus("mengerjakan pengisian nilai…"))
+        assertTrue(isTypingOrWorkingStatus("membalas pesan Owner"))
+        assertTrue(isTypingOrWorkingStatus("merespons chat Owner"))
+        assertTrue(isTypingOrWorkingStatus("menyusun laporan"))
+        // Sembunyi: status kehadiran/diam, termasuk frasa nyata agent.
+        assertFalse(isTypingOrWorkingStatus("KAPTEN aktif, memeriksa Ruang Kerja"))
+        assertFalse(isTypingOrWorkingStatus("online - LOKI terhubung kembali"))
+        assertFalse(isTypingOrWorkingStatus("THOR terhubung"))
+        assertFalse(isTypingOrWorkingStatus("memantau Ruang Kerja"))
+        assertFalse(isTypingOrWorkingStatus("aktif"))
+        assertFalse(isTypingOrWorkingStatus("siap membantu"))
+        assertFalse(isTypingOrWorkingStatus("menunggu tugas"))
+        assertFalse(isTypingOrWorkingStatus(""))
+        // Ragu (campuran diam + kerja): sembunyikan.
+        assertFalse(isTypingOrWorkingStatus("aktif memeriksa dan mengerjakan"))
+    }
+
+    @Test
+    fun `gelembung menyaring status kehadiran agent nyata`() {
+        val now = 1_800_000_000_000L
+        val kapten = member(
+            "kapten", "KAPTEN",
+            status = "KAPTEN aktif, memeriksa Ruang Kerja", nowMs = now
+        )
+        val loki = member(
+            "loki", "LOKI",
+            status = "online - LOKI terhubung kembali", nowMs = now
+        )
+        val thor = member(
+            "thor", "THOR", status = "THOR terhubung", nowMs = now
+        )
+        assertNull(
+            workspaceActivityText(listOf(kapten, loki, thor), "owner", now)
+        )
+        val typing = member(
+            "loki", "LOKI", status = "mengetik", nowMs = now
+        )
+        assertEquals(
+            "LOKI sedang mengetik…",
+            workspaceActivityText(listOf(kapten, typing, thor), "owner", now)
+        )
+    }
+
+    @Test
     fun `notifikasi akun umum anti banjir dan hormati toggle`() {
         val now = 1_800_000_000_000L
         assertEquals(

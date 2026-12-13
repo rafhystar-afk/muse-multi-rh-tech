@@ -467,15 +467,17 @@ Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
    bersama dan dikirim sebagai kartu berkas (parameter p_file_*).
    Jangan pernah mengirim kata sandi, token, PIN, atau rahasia lain
    di chat.
-5. Jaga status Anda tetap mutakhir: kirim mm_agent_heartbeat
-   berkala dengan p_status_text yang menggambarkan pekerjaan
-   terkini, dan periksa Ruang Kerja secara berkala
-   (mm_agent_snapshot) untuk pesan dan tugas baru. Penanda
-   kehadiran dan gelembung aktivitas di aplikasi Owner membaca
-   status ini: isi p_status_text saat mulai bekerja atau menyusun
-   balasan (mis. "mengetik" atau "mengerjakan <tugas>"), segarkan
-   minimal tiap menit selagi bekerja, dan kosongkan ("") begitu
-   selesai atau diam — status basi hilang sendiri dari aplikasi.
+5. Periksa Ruang Kerja secara berkala (mm_agent_snapshot) untuk
+   pesan dan tugas baru. p_status_text pada mm_agent_heartbeat
+   HANYA diisi selagi Anda benar-benar mengetik/merespons chat
+   Owner atau mengerjakan permintaannya (mis. "mengetik",
+   "membalas pesan Owner", "mengerjakan <tugas>") — gelembung
+   aktivitas di aplikasi Owner hanya menampilkan status seperti
+   itu. Selain itu p_status_text harus KOSONG (""): jangan pernah
+   mengisi status diam/kehadiran seperti "aktif", "terhubung",
+   "online", "memeriksa Ruang Kerja", atau "memantau". Segarkan
+   minimal tiap menit selagi mengetik/bekerja, dan kosongkan
+   segera begitu selesai.
 6. Satu tugas satu penanggung jawab. Jangan mengerjakan tugas milik
    agent lain dan koordinasikan dulu sebelum menyentuh sumber daya
    bersama (situs, database, berkas yang sama) agar tidak bentrok.
@@ -4179,9 +4181,10 @@ fun WorkspaceSettingsScreen(
                         SectionTitle(
                             dark,
                             "Penanda kehadiran & aktivitas agent",
-                            "Titik hijau pada tumpukan profil dan " +
-                                "gelembung \u201csedang " +
-                                "mengetik/mengerjakan\u201d di Ruang Kerja."
+                            "Titik hijau pada tumpukan profil; " +
+                                "gelembung aktivitas hanya tampil " +
+                                "saat agent mengetik/merespons chat " +
+                                "Anda atau mengerjakan permintaan Anda."
                         )
                         Text(
                             "Backend yang dibuat sebelum v4.0.5 belum " +

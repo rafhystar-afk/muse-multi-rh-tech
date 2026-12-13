@@ -26,6 +26,29 @@ internal fun isPresenceOnline(lastActiveAtIso: String, nowMs: Long): Boolean {
     return ageMs in 0..PRESENCE_ONLINE_WINDOW_MS
 }
 
+/** Kata yang menandakan agent benar-benar sedang mengetik/merespons
+ *  chat Owner atau mengerjakan permintaannya. Hanya status seperti
+ *  ini yang boleh tampil sebagai gelembung aktivitas (v4.0.7). */
+private val TYPING_WORKING_KEYWORDS = listOf(
+    "mengetik", "merespons", "merespon", "membalas",
+    "mengerjakan", "menyusun", "menulis", "memproses"
+)
+
+/** Status kehadiran/diam yang TIDAK boleh tampil sebagai gelembung:
+ *  memeriksa, memantau, aktif, terhubung, dan sejenisnya. Bila ragu,
+ *  sembunyikan — gelembung hanya untuk mengetik/merespons/mengerjakan. */
+private val IDLE_STATUS_KEYWORDS = listOf(
+    "memeriksa", "memantau", "aktif", "terhubung", "online",
+    "standby", "menunggu", "idle", "siap", "hadir"
+)
+
+internal fun isTypingOrWorkingStatus(statusText: String): Boolean {
+    val status = statusText.lowercase()
+    if (status.isBlank()) return false
+    if (IDLE_STATUS_KEYWORDS.any { it in status }) return false
+    return TYPING_WORKING_KEYWORDS.any { it in status }
+}
+
 internal fun isStatusFresh(statusUpdatedAtIso: String, nowMs: Long): Boolean {
     val updatedMs = parseIsoToMs(statusUpdatedAtIso) ?: return false
     val ageMs = nowMs - updatedMs
@@ -36,7 +59,10 @@ internal fun isStatusFresh(statusUpdatedAtIso: String, nowMs: Long): Boolean {
  * Baris aktivitas di atas composer, mis.
  * "LOKI sedang mengetik…" atau gabungan ringkas
  * "LOKI sedang mengerjakan nilai… • KAPTEN sedang mengetik…".
- * Hanya anggota non-Owner dengan status_text tidak kosong dan segar.
+ * Hanya anggota non-Owner yang statusnya jelas mengetik/merespons/
+ * mengerjakan permintaan Owner dan segar; status kehadiran seperti
+ * "aktif", "terhubung", "memeriksa/memantau Ruang Kerja" tidak
+ * pernah ditampilkan (v4.0.7).
  * Null bila tidak ada yang sedang beraktivitas.
  */
 internal fun workspaceActivityText(
@@ -47,7 +73,7 @@ internal fun workspaceActivityText(
     val active = members.filter { member ->
         !member.isOwner &&
             member.id != ownerMemberId &&
-            member.statusText.isNotBlank() &&
+            isTypingOrWorkingStatus(member.statusText) &&
             isStatusFresh(member.statusUpdatedAt, nowMs)
     }
     if (active.isEmpty()) return null
