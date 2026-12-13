@@ -174,6 +174,10 @@ class MainActivity : ComponentActivity() {
     private var workspaceNotificationsEnabled by mutableStateOf(true)
     private var isForeground = false
     private var openDecisionsSignal by mutableIntStateOf(0)
+    // v4.0.6: akun yang baru dihangatkan ulang saat aplikasi dimulai;
+    // sinyal pesan masuk diabaikan sampai waktu ini agar pesan lama yang
+    // baru selesai dirender tidak terhitung sebagai pesan baru.
+    private val rewarmSuppressUntilMs = mutableMapOf<String, Long>()
 
     // --- Halaman tim (alpha.10): Ruang Kerja + Tugas diaktifkan kembali
     // dari kode dorman (TeamStore/TeamScreens/WorkspaceApi, port alpha.6).
@@ -243,6 +247,13 @@ class MainActivity : ComponentActivity() {
         }
         handleNotificationIntent(intent)
         checkForAppUpdate(manual = false)
+        // v4.0.6: sesudah UI terpasang, hangatkan lagi akun terakhir
+        // dipakai agar deteksi pesan baru (lencana + notifikasi) lanjut
+        // jalan sesudah aplikasi dimulai ulang/diperbarui.
+        lifecycleScope.launch {
+            delay(1_500L)
+            if (activeAccountId == null) rewarmRecentAccounts()
+        }
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -371,6 +382,7 @@ class MainActivity : ComponentActivity() {
                                 webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
                             } else {
                                 webViewManager.resumeAllWarmWebViews()
+                                rewarmRecentAccounts()
                             }
                         },
                         // Halaman tim (alpha.10).
@@ -417,98 +429,8 @@ class MainActivity : ComponentActivity() {
                         activeAccount = activeAccount,
                         allAccounts = accounts,
                         renderEpoch = webViewRenderEpoch,
-                        webViewFactory = { context, account, onProgressChanged ->
-                            webViewManager.setAccountEventCallbacks(
-                                accountId = account.id,
-                                onIdentityDetected = { name ->
-                                    updateAccountField(account.id) { it.copy(detectedName = name) }
-                                },
-                                onSessionStatus = { vmState, vmName, expired ->
-                                    updateAccountField(account.id) {
-                                        it.copy(
-                                            vmState = vmState ?: it.vmState,
-                                            vmName = vmName ?: it.vmName,
-                                            sessionExpired = expired
-                                        )
-                                    }
-                                },
-                                onIncomingMessage = { _ ->
-                                    val isForegroundAccount = activeAccountId == account.id
-                                    if (!isForegroundAccount) {
-                                        updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
-                                        // v4.0.5: notifikasi HP umum
-                                        // "Pesan baru dari <NAMA>" —
-                                        // isi pesan akun TIDAK pernah
-                                        // ditampilkan (hanya Ruang
-                                        // Kerja yang menampilkan isi
-                                        // langsung). Ketuk membuka
-                                        // akun itu. Anti-banjir per
-                                        // akun; deteksi hanya untuk
-                                        // tab hangat selagi proses
-                                        // aplikasi hidup, bukan push.
-                                        val prefs = getSharedPreferences(
-                                            "muse_app_prefs", MODE_PRIVATE
-                                        )
-                                        val lastNotifiedMs = prefs.getLong(
-                                            "account_notify_ms_" + account.id, 0L
-                                        )
-                                        val nowMs = System.currentTimeMillis()
-                                        if (shouldNotifyAccountMessage(
-                                                monitorEnabled = backgroundMonitorEnabled,
-                                                isForegroundAccount = false,
-                                                lastNotifiedMs = lastNotifiedMs,
-                                                nowMs = nowMs
-                                            )
-                                        ) {
-                                            prefs.edit().putLong(
-                                                "account_notify_ms_" + account.id,
-                                                nowMs
-                                            ).apply()
-                                            val label = accounts.firstOrNull {
-                                                it.id == account.id
-                                            }?.label ?: account.label
-                                            MuseNotificationHelper
-                                                .showIncomingMessage(
-                                                    this@MainActivity,
-                                                    account.id,
-                                                    label,
-                                                    accountMessageNotificationText(label)
-                                                )
-                                        }
-                                    }
-                                },
-                                onApprovalsUpdated = { count ->
-                                    updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
-                                },
-                                onScheduledTasksUpdated = { tasks ->
-                                    updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
-                                }
-                            )
-                            webViewManager.getOrCreateWebView(
-                                context = context,
-                                account = account,
-                                onProgressChanged = onProgressChanged,
-                                onUsageCaptured = { captured, isManual ->
-                                    handleUsageCaptured(account.id, captured, showToast = isManual)
-                                },
-                                onUsageSyncFailed = {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "Pastikan akun sudah login di muse.ai untuk sync kuota.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onRendererGone = {
-                                    warmAccountIds = webViewManager.warmAccountIds
-                                    if (activeAccountId == account.id) {
-                                        webViewRenderEpoch++
-                                    }
-                                },
-                                onShowFileChooser = ::launchFileChooser,
-                                onRequestMicrophonePermission = ::requestMicrophonePermission
-                            ).also {
-                                warmAccountIds = webViewManager.warmAccountIds
-                            }
+                        webViewFactory = { _, account, onProgressChanged ->
+                            createAccountWebView(account, onProgressChanged)
                         },
                         onBackToAccounts = { returnToHome() },
                         // Dari Ruang Kerja, back sistem/gesture langsung
@@ -682,13 +604,141 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Buat/ambil WebView akun beserta callback kejadiannya. Dipakai saat
+     * akun dibuka dan saat re-warm otomatis sesudah aplikasi dimulai
+     * (v4.0.6), supaya deteksi pesan masuk selalu terpasang.
+     */
+    private fun createAccountWebView(
+        account: MuseAccount,
+        onProgressChanged: (Int) -> Unit
+    ): android.webkit.WebView {
+        webViewManager.setAccountEventCallbacks(
+            accountId = account.id,
+            onIdentityDetected = { name ->
+                updateAccountField(account.id) { it.copy(detectedName = name) }
+            },
+            onSessionStatus = { vmState, vmName, expired ->
+                updateAccountField(account.id) {
+                    it.copy(
+                        vmState = vmState ?: it.vmState,
+                        vmName = vmName ?: it.vmName,
+                        sessionExpired = expired
+                    )
+                }
+            },
+            onIncomingMessage = { _ ->
+                val isForegroundAccount = activeAccountId == account.id
+                // v4.0.6: abaikan sinyal selama baseline re-warm
+                // disiapkan agar pesan lama tidak terhitung baru.
+                if (shouldCountIncomingMessage(
+                        isForegroundAccount = isForegroundAccount,
+                        nowMs = System.currentTimeMillis(),
+                        suppressUntilMs = rewarmSuppressUntilMs[account.id] ?: 0L
+                    )
+                ) {
+                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                    // v4.0.5: notifikasi HP umum
+                    // "Pesan baru dari <NAMA>" —
+                    // isi pesan akun TIDAK pernah
+                    // ditampilkan (hanya Ruang
+                    // Kerja yang menampilkan isi
+                    // langsung). Ketuk membuka
+                    // akun itu. Anti-banjir per
+                    // akun; deteksi hanya untuk
+                    // tab hangat selagi proses
+                    // aplikasi hidup, bukan push.
+                    val prefs = getSharedPreferences(
+                        "muse_app_prefs", MODE_PRIVATE
+                    )
+                    val lastNotifiedMs = prefs.getLong(
+                        "account_notify_ms_" + account.id, 0L
+                    )
+                    val nowMs = System.currentTimeMillis()
+                    if (shouldNotifyAccountMessage(
+                            monitorEnabled = backgroundMonitorEnabled,
+                            isForegroundAccount = false,
+                            lastNotifiedMs = lastNotifiedMs,
+                            nowMs = nowMs
+                        )
+                    ) {
+                        prefs.edit().putLong(
+                            "account_notify_ms_" + account.id,
+                            nowMs
+                        ).apply()
+                        val label = accounts.firstOrNull {
+                            it.id == account.id
+                        }?.label ?: account.label
+                        MuseNotificationHelper
+                            .showIncomingMessage(
+                                this@MainActivity,
+                                account.id,
+                                label,
+                                accountMessageNotificationText(label)
+                            )
+                    }
+                }
+            },
+            onApprovalsUpdated = { count ->
+                updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
+            },
+            onScheduledTasksUpdated = { tasks ->
+                updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
+            }
+        )
+        return webViewManager.getOrCreateWebView(
+            context = this@MainActivity,
+            account = account,
+            onProgressChanged = onProgressChanged,
+            onUsageCaptured = { captured, isManual ->
+                handleUsageCaptured(account.id, captured, showToast = isManual)
+            },
+            onUsageSyncFailed = {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Pastikan akun sudah login di muse.ai untuk sync kuota.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onRendererGone = {
+                warmAccountIds = webViewManager.warmAccountIds
+                if (activeAccountId == account.id) {
+                    webViewRenderEpoch++
+                }
+            },
+            onShowFileChooser = ::launchFileChooser,
+            onRequestMicrophonePermission = ::requestMicrophonePermission
+        ).also {
+            warmAccountIds = webViewManager.warmAccountIds
+        }
+    }
+
+    /**
+     * v4.0.6: hangatkan lagi akun yang terakhir dipakai (maksimal batas
+     * tab hangat) di latar belakang sesudah aplikasi dimulai atau toggle
+     * Pantau Pesan dinyalakan, supaya lencana + notifikasi pesan baru
+     * lanjut jalan tanpa membuka akun satu per satu. Sinyal selama
+     * jendela baseline diabaikan (lihat BadgeLogic).
+     */
+    private fun rewarmRecentAccounts() {
+        val targets = selectRewarmAccounts(accounts, backgroundMonitorEnabled)
+            .filter { it.id != activeAccountId && it.id !in webViewManager.warmAccountIds }
+        if (targets.isEmpty()) return
+        val suppressUntil = System.currentTimeMillis() + REWARM_BASELINE_SUPPRESS_MS
+        targets.forEach { account ->
+            rewarmSuppressUntilMs[account.id] = suppressUntil
+            createAccountWebView(account) { }
+            webViewManager.attachToBackgroundHost(account.id, backgroundWebViewHost)
+        }
+        warmAccountIds = webViewManager.warmAccountIds
+        warmSinceElapsedMs = webViewManager.warmSinceElapsedMs
+    }
+
     private fun returnToHome() {
-        val leavingId = activeAccountId
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        if (leavingId != null) {
-            updateAccountField(leavingId) { if (it.unreadCount > 0) it.copy(unreadCount = 0) else it }
-        }
+        // v4.0.6: lencana pesan TIDAK direset saat kembali ke Beranda;
+        // hanya hilang saat akunnya benar-benar dibuka (openAccount).
         // Keep warm WebViews running while inside the app so incoming messages trigger in-app badges
         activeAccountId = null
         // Kembali langsung ke tab asal saat akun dibuka (alpha.14).
