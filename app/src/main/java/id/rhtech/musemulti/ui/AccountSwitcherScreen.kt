@@ -2788,94 +2788,17 @@ private fun AppUpdateDialog(
                     }
                 }
 
-                // v4.0.4: catatan batas pesan + SQL migrasi singkat
-                // dengan tombol salin, agar pengguna bisa mengatur
-                // backend-nya sendiri dari notifikasi pembaruan ini.
-                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.4", updateInfo.latestVersion)) {
-                    val clipboard = LocalClipboardManager.current
-                    var sqlCopied by remember { mutableStateOf(false) }
-                    Text(
-                        text = id.rhtech.musemulti.MESSAGE_LIMIT_UPDATE_NOTE,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TextSecondary
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MuseColors.SurfaceSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                    ) {
-                        Text(
-                            text = id.rhtech.musemulti.MESSAGE_LIMIT_MIGRATION_SQL,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MuseColors.TextSecondary,
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
-                        )
-                    }
-                    TextButton(onClick = {
-                        clipboard.setText(
-                            AnnotatedString(
-                                id.rhtech.musemulti.MESSAGE_LIMIT_MIGRATION_SQL
-                            )
-                        )
-                        sqlCopied = true
-                    }) {
-                        Text(
-                            if (sqlCopied) "SQL tersalin" else "Salin SQL",
-                            color = MuseColors.Accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                // v4.0.5: catatan penanda kehadiran + SQL migrasi
-                // singkat dengan tombol salin, pola yang sama.
-                if (!id.rhtech.musemulti.GitHubUpdateManager.isNewerVersion("4.0.7", updateInfo.latestVersion)) {
-                    val clipboard = LocalClipboardManager.current
-                    var presenceSqlCopied by remember { mutableStateOf(false) }
-                    Text(
-                        text = id.rhtech.musemulti.PRESENCE_UPDATE_NOTE,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TextSecondary
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MuseColors.SurfaceSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                    ) {
-                        Text(
-                            text = id.rhtech.musemulti.PRESENCE_MIGRATION_SQL,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MuseColors.TextSecondary,
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
-                        )
-                    }
-                    TextButton(onClick = {
-                        clipboard.setText(
-                            AnnotatedString(
-                                id.rhtech.musemulti.PRESENCE_MIGRATION_SQL
-                            )
-                        )
-                        presenceSqlCopied = true
-                    }) {
-                        Text(
-                            if (presenceSqlCopied) "SQL tersalin" else "Salin SQL",
-                            color = MuseColors.Accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                // v4.0.7: SQL migrasi tidak lagi ditampilkan di
+                // dialog pembaruan (sudah ada di GitHub); cukup satu
+                // baris arahan. Kartu Salin SQL di Pengaturan Ruang
+                // Kerja tetap ada.
+                Text(
+                    text = "Bila backend Ruang Kerja Anda belum " +
+                        "dimigrasi, SQL migrasinya ada di catatan " +
+                        "rilis GitHub dan di Pengaturan Ruang Kerja.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary
+                )
 
                 if (updateInfo.apkSizeBytes > 0L) {
                     Text(
