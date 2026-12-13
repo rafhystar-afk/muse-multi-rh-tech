@@ -47,6 +47,10 @@ class AgentPacketRulesTest {
         assertTrue(rules.contains("Drive"))
         assertTrue(rules.contains("mm_agent_heartbeat"))
         assertTrue(rules.contains("Satu tugas satu penanggung jawab"))
+        // v4.0.7: kartu izin sistem di akun agent wajib disuarakan.
+        assertTrue(rules.contains("Kartu izin sistem"))
+        assertTrue(rules.contains("tautan"))
+        assertTrue(rules.contains("Izinkan/Tolak"))
         // Wording generik: Owner, bukan nama pribadi.
         assertTrue(rules.contains("Owner"))
         assertEquals(-1, rules.indexOf("Rafiuddin"))

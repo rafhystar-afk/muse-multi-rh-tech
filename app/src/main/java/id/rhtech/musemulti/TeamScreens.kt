@@ -490,6 +490,17 @@ Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
 8. Satu pesan Ruang Kerja maksimal 100.000 karakter. Laporan yang
    lebih panjang dari itu dipecah menjadi beberapa pesan atau
    dikirim sebagai kartu berkas Drive.
+9. Kartu izin sistem di akun Muse Anda sendiri tidak terlihat di
+   Ruang Kerja. Bila pekerjaan Anda terhalang kartu izin/persetujuan
+   sistem di akun Anda (misalnya unggah berkas, membuat tautan
+   publik, atau memberi akses), SEGERA buat record persetujuan
+   Ruang Kerja dengan mm_agent_create_approval dan kirim pesan
+   penjelasan singkat, supaya Owner tahu ada yang menunggu di akun
+   Anda. Sebutkan izin apa yang diminta dan untuk berkas/tindakan
+   apa. Tombol Izinkan/Tolak pada kartu itu sendiri tetap harus
+   ditekan Owner di akun Anda — persetujuan Ruang Kerja hanya
+   pemberitahuan, bukan pengganti tombol tersebut. Jangan menunggu
+   diam sampai Owner kebetulan memeriksa akun Anda.
 """.trimIndent()
 
 internal fun agentPacket(

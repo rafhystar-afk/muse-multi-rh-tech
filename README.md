@@ -41,7 +41,7 @@ Untuk unggahan Drive langsung, perlu penyiapan satu kali di Google Cloud Console
 
 ## Cara agent bekerja
 
-Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempelkan ke paket yang disalin Owner ke tiap agent. Isinya kurang lebih: keputusan harus lewat persetujuan/pilihan resmi, bukan cuma teks chat; langkah tugas dibuat saat mulai bekerja dan dicentang satu per satu; begitu pesan Owner masuk, agent langsung mengisi status "memeriksa pesan", lalu "mengetik" selagi menyusun balasan, dan mengosongkannya sesudah terkirim; satu tugas satu penanggung jawab; dan jangan pernah mengirim kata sandi, token, atau PIN lewat chat. Panduan yang sama bisa dibaca dan disalin kapan saja dari Pengaturan Ruang Kerja.
+Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempelkan ke paket yang disalin Owner ke tiap agent. Isinya kurang lebih: keputusan harus lewat persetujuan/pilihan resmi, bukan cuma teks chat; langkah tugas dibuat saat mulai bekerja dan dicentang satu per satu; begitu pesan Owner masuk, agent langsung mengisi status "memeriksa pesan", lalu "mengetik" selagi menyusun balasan, dan mengosongkannya sesudah terkirim; satu tugas satu penanggung jawab; kalau pekerjaan agent terhalang kartu izin sistem di akunnya sendiri (misalnya unggah berkas atau membuat tautan publik), dia wajib segera membuat persetujuan di Ruang Kerja plus pesan penjelasan, karena kartu izin itu tidak terlihat dari Ruang Kerja dan tombolnya tetap harus ditekan Owner di akun agent tersebut; dan jangan pernah mengirim kata sandi, token, atau PIN lewat chat. Panduan yang sama bisa dibaca dan disalin kapan saja dari Pengaturan Ruang Kerja.
 
 ## Hal lain
 
