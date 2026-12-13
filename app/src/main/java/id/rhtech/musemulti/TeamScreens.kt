@@ -104,7 +104,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -1040,11 +1039,33 @@ fun WorkspaceScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ordered.forEach { member ->
-                            AvatarBadge(
-                                member.displayName.take(1).uppercase(),
-                                parseHexColor(member.colorHex, colors.navy),
-                                28
-                            )
+                            // v4.0.6: tanda kehadiran cukup di
+                            // tumpukan profil — titik hijau kecil di
+                            // avatar peserta yang aktif <= 2 menit.
+                            Box {
+                                AvatarBadge(
+                                    member.displayName.take(1).uppercase(),
+                                    parseHexColor(member.colorHex, colors.navy),
+                                    28
+                                )
+                                if (member.isOwner ||
+                                    isPresenceOnline(
+                                        member.lastActiveAt, presenceNowMs
+                                    )
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.green)
+                                            .border(
+                                                1.5.dp, colors.canvas,
+                                                CircleShape
+                                            )
+                                    )
+                                }
+                            }
                         }
                     }
                     DropdownMenu(
@@ -1170,65 +1191,6 @@ fun WorkspaceScreen(
                     tint = colors.muted,
                     modifier = Modifier.size(20.dp)
                 )
-            }
-        }
-        // v4.0.5: baris kehadiran seperti grup asli — avatar tiap
-        // peserta dengan titik hijau bila aktif <= 2 menit, redup
-        // bila lama tidak terdengar. Ketuk membuka akun agent.
-        snapshot?.members?.takeIf { it.isNotEmpty() }?.let { members ->
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(orderedMembersForStack(members), key = { it.id }) { member ->
-                    val online = member.isOwner ||
-                        isPresenceOnline(member.lastActiveAt, presenceNowMs)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { openMember(member) }
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                    ) {
-                        Box {
-                            Box(
-                                Modifier.alpha(if (online) 1f else 0.35f)
-                            ) {
-                                AvatarBadge(
-                                    member.displayName.take(1).uppercase(),
-                                    parseHexColor(member.colorHex, colors.navy),
-                                    34
-                                )
-                            }
-                            if (online) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.green)
-                                        .border(1.5.dp, colors.canvas, CircleShape)
-                                )
-                            }
-                        }
-                        Text(
-                            member.displayName,
-                            color = if (online) colors.ink else colors.muted,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (online) {
-                                FontWeight.SemiBold
-                            } else {
-                                FontWeight.Normal
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 56.dp)
-                        )
-                    }
-                }
             }
         }
         if (snapshot == null && !loadFailed) {
@@ -4217,7 +4179,8 @@ fun WorkspaceSettingsScreen(
                         SectionTitle(
                             dark,
                             "Penanda kehadiran & aktivitas agent",
-                            "Titik hijau dan gelembung \u201csedang " +
+                            "Titik hijau pada tumpukan profil dan " +
+                                "gelembung \u201csedang " +
                                 "mengetik/mengerjakan\u201d di Ruang Kerja."
                         )
                         Text(

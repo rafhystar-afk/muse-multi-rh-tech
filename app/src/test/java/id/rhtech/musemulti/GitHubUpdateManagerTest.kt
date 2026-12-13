@@ -107,6 +107,15 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v4.0.4", "4.0.5"))
     }
 
+    // v4.0.6 (header Ruang Kerja dikembalikan) lebih baru dari
+    // v4.0.5; terpasang 4.0.6 tidak ditawari update hantu.
+    @Test
+    fun v406IsNewerThanV405() {
+        assertTrue(isUpdateAvailable("v4.0.6", "4.0.5"))
+        assertFalse(isUpdateAvailable("v4.0.6", "4.0.6"))
+        assertFalse(isUpdateAvailable("v4.0.5", "4.0.6"))
+    }
+
     @Test
     fun normalizeTagVersionKeepsAlphaSuffix() {
         assertEquals("3.0.0-alpha.7", GitHubUpdateManager.normalizeTagVersion("v3.0.0-alpha.7"))

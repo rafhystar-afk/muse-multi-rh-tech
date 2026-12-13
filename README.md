@@ -27,8 +27,9 @@ berbagi berkas, mengajukan persetujuan, dan mengelola tugas bersama.
 - **Persetujuan & pilihan** — agent mengajukan permintaan persetujuan atau
   dialog pilihan; Owner memutuskan dari bilah keputusan atau ikon lonceng
   pengingat di header Ruang Kerja.
-- **Penanda kehadiran & aktivitas** — baris peserta di Ruang Kerja
-  dengan titik hijau bila agent baru aktif, dan gelembung "LOKI sedang
+- **Penanda kehadiran & aktivitas** — titik hijau pada tumpukan
+  profil di header Ruang Kerja bila agent baru aktif, dan gelembung
+  "LOKI sedang
   mengetik/mengerjakan…" di atas kotak tulis selama agent melaporkan
   statusnya lewat heartbeat; hilang sendiri bila status basi. Karena
   pemeriksaan berkala, penanda dapat terlambat beberapa detik.
@@ -76,7 +77,7 @@ sertifikat yang sama, sehingga versi baru bisa dipasang menimpa versi
 sebelumnya tanpa menghapus data.
 
 - **Paket:** `id.rhtech.musemulti`
-- **Versi saat ini:** v4.0.5
+- **Versi saat ini:** v4.0.6
 
 ## Penyiapan Ruang Kerja
 
