@@ -179,4 +179,100 @@ class PresenceLogicTest {
         assertFalse(PRESENCE_MIGRATION_SQL.contains("drop table"))
         assertTrue(PRESENCE_UPDATE_NOTE.contains("v4.0.5"))
     }
+
+    // v4.0.8: gelembung bertahap disampaikan -> memeriksa -> mengetik.
+
+    private fun msg(id: Long, memberId: String, atMs: Long) = MessageRecord(
+        id = id, memberId = memberId, body = "halo", createdAt = iso(atMs)
+    )
+
+    @Test
+    fun `tahap disampaikan lalu memeriksa lalu mengetik`() {
+        val now = 1_800_000_000_000L
+        val pending = PendingDelivery(setOf("loki"), now, 10L)
+        val ownerMsg = msg(11L, "owner", now)
+        // Baru terkirim, LOKI belum terlihat aktif sesudahnya.
+        val quiet = member("loki", "LOKI", nowMs = now - 60_000L)
+            .copy(lastActiveAt = iso(now - 60_000L))
+        assertEquals(
+            "Pesan disampaikan ke LOKI…",
+            deliveryBubbleText(listOf(quiet), listOf(ownerMsg), "owner", pending, now + 5_000L)
+        )
+        // LOKI aktif sesudah pesan terkirim: mulai memeriksa.
+        val seen = quiet.copy(lastActiveAt = iso(now + 20_000L))
+        assertEquals(
+            "LOKI mulai memeriksa…",
+            deliveryBubbleText(listOf(seen), listOf(ownerMsg), "owner", pending, now + 25_000L)
+        )
+        // Status memeriksa pesan juga tahap kedua.
+        val checking = member("loki", "LOKI", status = "memeriksa pesan", nowMs = now + 20_000L)
+        assertEquals(
+            "LOKI mulai memeriksa…",
+            deliveryBubbleText(listOf(checking), listOf(ownerMsg), "owner", pending, now + 25_000L)
+        )
+        // Status mengetik: tahap ketiga.
+        val typing = member("loki", "LOKI", status = "mengetik", nowMs = now + 40_000L)
+        assertEquals(
+            "LOKI mulai mengetik…",
+            deliveryBubbleText(listOf(typing), listOf(ownerMsg), "owner", pending, now + 45_000L)
+        )
+        // Balasan LOKI mengakhiri gelembung.
+        assertNull(
+            deliveryBubbleText(
+                listOf(typing), listOf(ownerMsg, msg(12L, "loki", now + 50_000L)),
+                "owner", pending, now + 55_000L
+            )
+        )
+    }
+
+    @Test
+    fun `tahap disampaikan kedaluwarsa dan batas keseluruhan`() {
+        val now = 1_800_000_000_000L
+        val pending = PendingDelivery(setOf("loki"), now, 10L)
+        val quiet = member("loki", "LOKI", nowMs = now - 60_000L)
+            .copy(lastActiveAt = iso(now - 60_000L))
+        // 91 detik tanpa tanda memeriksa: hilang, tidak menggantung.
+        assertNull(
+            deliveryBubbleText(listOf(quiet), emptyList(), "owner", pending, now + 91_000L)
+        )
+        // Status mengetik pun berhenti sesudah batas keseluruhan 3 menit.
+        val typing = member("loki", "LOKI", status = "mengetik", nowMs = now + 190_000L)
+        assertNull(
+            deliveryBubbleText(listOf(typing), emptyList(), "owner", pending, now + 191_000L)
+        )
+        assertNull(deliveryBubbleText(listOf(quiet), emptyList(), "owner", null, now))
+    }
+
+    @Test
+    fun `sasaran mention atau semua agent`() {
+        val now = 1_800_000_000_000L
+        val members = listOf(
+            member("owner", "Bos", owner = true, nowMs = now),
+            member("loki", "LOKI", nowMs = now),
+            member("thor", "THOR", nowMs = now)
+        )
+        assertEquals(setOf("loki"), deliveryTargets("@loki tolong cek", members, "owner"))
+        assertEquals(
+            setOf("loki", "thor"),
+            deliveryTargets("@loki @thor tolong cek", members, "owner")
+        )
+        assertEquals(
+            setOf("loki", "thor"),
+            deliveryTargets("tolong cek semuanya", members, "owner")
+        )
+        // Mention yang mirip nama lain tidak ikut tersasar.
+        assertEquals(
+            setOf("loki", "thor"),
+            deliveryTargets("@lokix tolong cek", members, "owner")
+        )
+    }
+
+    @Test
+    fun `status memeriksa pesan bukan gelembung diam biasa`() {
+        // Di luar urutan sesudah kirim, memeriksa tetap disembunyikan.
+        assertFalse(isTypingOrWorkingStatus("memeriksa pesan"))
+        assertTrue(isCheckingMessageStatus("memeriksa pesan…"))
+        assertTrue(isCheckingMessageStatus("membaca pesan Owner"))
+        assertFalse(isCheckingMessageStatus("memeriksa Ruang Kerja"))
+    }
 }

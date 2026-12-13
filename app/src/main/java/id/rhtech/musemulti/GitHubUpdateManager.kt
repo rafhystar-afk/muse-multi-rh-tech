@@ -56,7 +56,30 @@ object GitHubUpdateManager {
         }.getOrDefault("1.0.0")
     }
 
-    suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult = withContext(Dispatchers.IO) {
+    fun getInstalledVersionCode(context: Context): Long {
+        return runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+        }.getOrDefault(0L)
+    }
+
+    suspend fun checkForUpdate(
+        currentVersion: String,
+        currentVersionCode: Long = 0L
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
         runCatching {
             val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -104,7 +127,22 @@ object GitHubUpdateManager {
                 // stabil yang lebih baru dari alpha.7 (false update:
                 // rilis terbaru = versi yang sedang terpasang).
                 val latestFull = normalizeTagVersion(tag)
-                if (!isNewerVersion(latestFull, currentVersion)) {
+                // Penomoran diulang dari v4.0.5 (13 Des 2026):
+                // versionName tidak lagi selalu naik, jadi keputusan
+                // update memakai versionCode dari catatan rilis
+                // ("versionCode: 40008") bila ada. Tanpa penanda itu,
+                // kembali membandingkan versionName seperti biasa.
+                val rawBodyForCode = if (json.isNull("body")) {
+                    ""
+                } else {
+                    json.optString("body", "")
+                }
+                val latestCode = parseReleaseVersionCode(rawBodyForCode)
+                if (!isUpdateAvailable(
+                        latestFull, latestCode,
+                        currentVersion, currentVersionCode
+                    )
+                ) {
                     return@withContext UpdateCheckResult.UpToDate(currentVersion)
                 }
 
@@ -272,6 +310,28 @@ object GitHubUpdateManager {
     private fun extractNumericVersion(raw: String): String {
         val match = Regex("""(\d+(?:\.\d+)*)""").find(raw)
         return match?.groupValues?.getOrNull(1) ?: raw.trimStart('v', 'V')
+    }
+
+    /** versionCode dari catatan rilis, mis. "versionCode: 40008".
+     *  0 bila tidak ada penandanya. */
+    internal fun parseReleaseVersionCode(body: String): Long {
+        val match = Regex("versionCode\\s*[:=]\\s*(\\d+)")
+            .find(body) ?: return 0L
+        return match.groupValues[1].toLongOrNull() ?: 0L
+    }
+
+    /** Update tersedia? versionCode menentukan bila kedua pihak
+     *  diketahui; selain itu bandingkan versionName. */
+    internal fun isUpdateAvailable(
+        latestVersion: String,
+        latestVersionCode: Long,
+        currentVersion: String,
+        currentVersionCode: Long
+    ): Boolean {
+        if (latestVersionCode > 0L && currentVersionCode > 0L) {
+            return latestVersionCode > currentVersionCode
+        }
+        return isNewerVersion(latestVersion, currentVersion)
     }
 
     internal fun isNewerVersion(latest: String, current: String): Boolean {

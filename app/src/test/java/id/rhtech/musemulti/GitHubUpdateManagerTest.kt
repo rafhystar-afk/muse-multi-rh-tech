@@ -116,13 +116,34 @@ class GitHubUpdateManagerTest {
         assertFalse(isUpdateAvailable("v4.0.5", "4.0.6"))
     }
 
-    // v4.0.7 (filter gelembung aktivitas) lebih baru dari v4.0.6;
-    // terpasang 4.0.7 tidak ditawari update hantu.
+    // Penomoran diulang dari v4.0.5 (13 Des 2026): build gelembung
+    // bertahap memakai versionName 4.0.5 dengan versionCode 40008.
+    // Keputusan update memakai versionCode, jadi ponsel di 4.0.7
+    // (40007) melihatnya sebagai update dan yang sudah memasangnya
+    // (40008) tidak ditawari update hantu.
     @Test
-    fun v407IsNewerThanV406() {
-        assertTrue(isUpdateAvailable("v4.0.7", "4.0.6"))
-        assertFalse(isUpdateAvailable("v4.0.7", "4.0.7"))
-        assertFalse(isUpdateAvailable("v4.0.6", "4.0.7"))
+    fun renumberedV405UsesVersionCode() {
+        assertTrue(
+            GitHubUpdateManager.isUpdateAvailable("4.0.5", 40008L, "4.0.7", 40007L)
+        )
+        assertFalse(
+            GitHubUpdateManager.isUpdateAvailable("4.0.5", 40008L, "4.0.5", 40008L)
+        )
+        assertFalse(
+            GitHubUpdateManager.isUpdateAvailable("4.0.5", 40008L, "4.0.5", 40009L)
+        )
+        assertEquals(
+            40008L,
+            GitHubUpdateManager.parseReleaseVersionCode("catatan\nversionCode: 40008\n")
+        )
+        assertEquals(0L, GitHubUpdateManager.parseReleaseVersionCode("tanpa penanda"))
+        // Tanpa penanda versionCode, kembali ke versionName.
+        assertTrue(
+            GitHubUpdateManager.isUpdateAvailable("4.0.6", 0L, "4.0.5", 40008L)
+        )
+        assertFalse(
+            GitHubUpdateManager.isUpdateAvailable("4.0.5", 0L, "4.0.5", 40008L)
+        )
     }
 
     @Test

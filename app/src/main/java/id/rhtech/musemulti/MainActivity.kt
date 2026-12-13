@@ -950,7 +950,10 @@ class MainActivity : ComponentActivity() {
             updateStatusMessage = "Memeriksa rilis terbaru di GitHub..."
         }
         lifecycleScope.launch {
-            when (val result = GitHubUpdateManager.checkForUpdate(installedVersion)) {
+            when (val result = GitHubUpdateManager.checkForUpdate(
+                installedVersion,
+                GitHubUpdateManager.getInstalledVersionCode(this@MainActivity)
+            )) {
                 is UpdateCheckResult.Available -> {
                     availableUpdate = result.info
                     updateStatusMessage = "Update v${result.info.latestVersion} tersedia"

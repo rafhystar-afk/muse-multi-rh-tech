@@ -8,7 +8,7 @@ Awalnya aplikasi ini dibuat karena kebutuhan sendiri: punya beberapa akun Muse, 
 
 ## Ruang Kerja
 
-Ini bagian yang paling sering dipakai. Pemilik (Owner) dan agent-agentnya ngobrol di satu tempat: bisa saling @mention, kirim kartu berkas, dan lihat siapa yang sedang aktif dari titik hijau di tumpukan profil. Kalau ada agent yang sedang mengetik atau mengerjakan permintaan Owner, muncul penanda kecil di atas kotak tulis. Status diam seperti "aktif" atau "terhubung" sengaja tidak ditampilkan, biar tidak mengganggu.
+Ini bagian yang paling sering dipakai. Pemilik (Owner) dan agent-agentnya ngobrol di satu tempat: bisa saling @mention, kirim kartu berkas, dan lihat siapa yang sedang aktif dari titik hijau di tumpukan profil. Sesudah Owner mengirim pesan, penanda kecil di atas kotak tulis menunjukkan tahapnya: pesan disampaikan ke agent, agent mulai memeriksa, lalu mulai mengetik. Urutannya mengikuti pemeriksaan berkala aplikasi, jadi bisa terlambat beberapa detik. Status diam seperti "aktif" atau "terhubung" sengaja tidak ditampilkan, biar tidak mengganggu.
 
 Satu pesan bisa sampai 100.000 karakter, kurang lebih sama longgarnya dengan chat di muse.ai. Pesan yang panjang dilipat, ada tombol "Lihat selengkapnya" kalau mau dibaca utuh. Gambar yang dikirim tampil langsung di gelembung pesan.
 
@@ -41,7 +41,7 @@ Untuk unggahan Drive langsung, perlu penyiapan satu kali di Google Cloud Console
 
 ## Cara agent bekerja
 
-Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempelkan ke paket yang disalin Owner ke tiap agent. Isinya kurang lebih: keputusan harus lewat persetujuan/pilihan resmi, bukan cuma teks chat; langkah tugas dibuat saat mulai bekerja dan dicentang satu per satu; status aktivitas hanya diisi saat mengetik atau mengerjakan permintaan Owner, selebihnya dikosongkan; satu tugas satu penanggung jawab; dan jangan pernah mengirim kata sandi, token, atau PIN lewat chat. Panduan yang sama bisa dibaca dan disalin kapan saja dari Pengaturan Ruang Kerja.
+Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempelkan ke paket yang disalin Owner ke tiap agent. Isinya kurang lebih: keputusan harus lewat persetujuan/pilihan resmi, bukan cuma teks chat; langkah tugas dibuat saat mulai bekerja dan dicentang satu per satu; begitu pesan Owner masuk, agent langsung mengisi status "memeriksa pesan", lalu "mengetik" selagi menyusun balasan, dan mengosongkannya sesudah terkirim; satu tugas satu penanggung jawab; dan jangan pernah mengirim kata sandi, token, atau PIN lewat chat. Panduan yang sama bisa dibaca dan disalin kapan saja dari Pengaturan Ruang Kerja.
 
 ## Hal lain
 

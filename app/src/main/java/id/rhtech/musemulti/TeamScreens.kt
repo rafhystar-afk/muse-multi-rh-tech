@@ -468,16 +468,19 @@ Aturan kerja Ruang Kerja (wajib diterapkan setiap agent):
    Jangan pernah mengirim kata sandi, token, PIN, atau rahasia lain
    di chat.
 5. Periksa Ruang Kerja secara berkala (mm_agent_snapshot) untuk
-   pesan dan tugas baru. p_status_text pada mm_agent_heartbeat
-   HANYA diisi selagi Anda benar-benar mengetik/merespons chat
-   Owner atau mengerjakan permintaannya (mis. "mengetik",
-   "membalas pesan Owner", "mengerjakan <tugas>") — gelembung
-   aktivitas di aplikasi Owner hanya menampilkan status seperti
-   itu. Selain itu p_status_text harus KOSONG (""): jangan pernah
+   pesan dan tugas baru. Begitu ada pesan Owner yang ditujukan
+   kepada Anda, SEGERA isi p_status_text pada mm_agent_heartbeat
+   dengan "memeriksa pesan" selagi Anda membaca dan menyiapkan
+   jawaban, lalu ganti menjadi "mengetik" selagi menyusun balasan
+   (atau "mengerjakan <tugas>" bila permintaannya berupa pekerjaan).
+   Aplikasi Owner menampilkan urutan itu sebagai gelembung
+   "Pesan disampaikan" -> "mulai memeriksa" -> "mulai mengetik",
+   jadi jangan menunggu sampai balasan jadi baru mengisi status.
+   Segarkan minimal tiap menit selagi memeriksa/mengetik/bekerja,
+   dan kosongkan p_status_text ("") segera sesudah balasan
+   terkirim. Di luar urutan itu status harus kosong: jangan
    mengisi status diam/kehadiran seperti "aktif", "terhubung",
-   "online", "memeriksa Ruang Kerja", atau "memantau". Segarkan
-   minimal tiap menit selagi mengetik/bekerja, dan kosongkan
-   segera begitu selesai.
+   "online", atau "memantau".
 6. Satu tugas satu penanggung jawab. Jangan mengerjakan tugas milik
    agent lain dan koordinasikan dulu sebelum menyentuh sumber daya
    bersama (situs, database, berkas yang sama) agar tidak bentrok.
@@ -784,10 +787,13 @@ fun WorkspaceScreen(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(15_000)
+            delay(5_000)
             presenceNowMs = System.currentTimeMillis()
         }
     }
+    // v4.0.8: pesan Owner yang baru terkirim, untuk gelembung
+    // bertahap disampaikan -> memeriksa -> mengetik.
+    var pendingDelivery by remember { mutableStateOf<PendingDelivery?>(null) }
 
     suspend fun refresh() {
         try {
@@ -1562,12 +1568,20 @@ fun WorkspaceScreen(
                 }
             }
         }
-        // v4.0.5: gelembung aktivitas agent di atas composer —
-        // "LOKI sedang mengetik…" dengan titik beranimasi; hilang
-        // sendiri bila status basi (> 3 menit) atau dikosongkan.
-        workspaceActivityText(
+        // v4.0.8: gelembung bertahap sesudah Owner mengirim pesan
+        // ("Pesan disampaikan ke LOKI" -> "LOKI mulai memeriksa" ->
+        // "LOKI mulai mengetik"); di luar itu gelembung aktivitas
+        // biasa v4.0.5/v4.0.7. Titik beranimasi, hilang sendiri
+        // saat agent membalas atau kedaluwarsa.
+        (deliveryBubbleText(
+            snapshot?.members.orEmpty(),
+            snapshot?.messages.orEmpty(),
+            config.owner.memberId,
+            pendingDelivery,
+            presenceNowMs
+        ) ?: workspaceActivityText(
             snapshot?.members.orEmpty(), config.owner.memberId, presenceNowMs
-        )?.let { activity ->
+        ))?.let { activity ->
             var dotTick by remember { mutableStateOf(0) }
             LaunchedEffect(activity) {
                 while (true) {
@@ -1781,10 +1795,24 @@ fun WorkspaceScreen(
                             }
                             busy = true
                             actionError = null
+                            val lastIdBefore = snapshot?.messages
+                                ?.maxOfOrNull { it.id } ?: 0L
+                            val targets = deliveryTargets(
+                                text,
+                                snapshot?.members.orEmpty(),
+                                config.owner.memberId
+                            )
                             scope.launch {
                                 try {
                                     WorkspaceApi.send(config, token, text)
                                     draftValue = TextFieldValue("")
+                                    pendingDelivery = PendingDelivery(
+                                        targetIds = targets,
+                                        sentAtMs = System.currentTimeMillis(),
+                                        lastMessageIdBefore = lastIdBefore
+                                    )
+                                    presenceNowMs =
+                                        System.currentTimeMillis()
                                     refresh()
                                 } catch (failure: Exception) {
                                     actionError = friendlySendError(
@@ -4181,10 +4209,12 @@ fun WorkspaceSettingsScreen(
                         SectionTitle(
                             dark,
                             "Penanda kehadiran & aktivitas agent",
-                            "Titik hijau pada tumpukan profil; " +
-                                "gelembung aktivitas hanya tampil " +
-                                "saat agent mengetik/merespons chat " +
-                                "Anda atau mengerjakan permintaan Anda."
+                            "Titik hijau pada tumpukan profil. " +
+                                "Sesudah Anda mengirim pesan, " +
+                                "gelembung di atas kotak tulis " +
+                                "menunjukkan tahapnya: pesan " +
+                                "disampaikan, agent mulai memeriksa, " +
+                                "lalu mulai mengetik."
                         )
                         Text(
                             "Backend yang dibuat sebelum v4.0.5 belum " +

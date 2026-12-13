@@ -110,3 +110,154 @@ internal fun shouldNotifyAccountMessage(
 
 internal fun accountMessageNotificationText(accountLabel: String): String =
     "Pesan baru dari $accountLabel"
+
+/**
+ * v4.0.8: gelembung bertahap sesudah Owner mengirim pesan, atas
+ * permintaan Bos 13 Des 2026 — "Pesan disampaikan ke LOKI" lalu
+ * "LOKI mulai memeriksa" lalu "LOKI mulai mengetik". Tahap pertama
+ * dari aplikasi sendiri (kirim berhasil ke server), tahap kedua
+ * dari aktivitas agent sesudah pesan terkirim (heartbeat/polling
+ * atau status "memeriksa pesan"), tahap ketiga dari status
+ * mengetik/merespons/mengerjakan. Gelembung hilang saat agent
+ * membalas atau kedaluwarsa, supaya tidak menggantung.
+ */
+
+/** Tahap "disampaikan" saja kedaluwarsa lebih cepat: bila agent
+ *  belum terlihat memeriksa dalam 90 detik, gelembung hilang. */
+internal const val DELIVERY_STAGE_WINDOW_MS = 90_000L
+
+/** Batas keseluruhan gelembung bertahap sejak pesan terkirim. */
+internal const val DELIVERY_TOTAL_WINDOW_MS = 3 * 60_000L
+
+/** Pesan Owner yang baru terkirim dan sedang ditunggu balasannya. */
+internal data class PendingDelivery(
+    /** ID anggota yang dituju (@mention, atau semua agent). */
+    val targetIds: Set<String>,
+    /** Waktu kirim berhasil (epoch ms jam ponsel). */
+    val sentAtMs: Long,
+    /** ID pesan terakhir sebelum kirim; balasan agent sesudah ID
+     *  ini mengakhiri gelembung untuk agent itu. */
+    val lastMessageIdBefore: Long
+)
+
+/** Agent yang dituju pesan Owner: yang di-@mention, atau semua
+ *  agent bila tidak ada mention. Mention Owner sendiri diabaikan. */
+internal fun deliveryTargets(
+    text: String,
+    members: List<MemberRecord>,
+    ownerMemberId: String
+): Set<String> {
+    val agents = members.filter { !it.isOwner && it.id != ownerMemberId }
+    val mentioned = agents.filter { member ->
+        Regex("(?i)@${Regex.escape(member.id)}(?![A-Za-z0-9_])")
+            .containsMatchIn(text)
+    }.map { it.id }.toSet()
+    return if (mentioned.isNotEmpty()) mentioned
+    else agents.map { it.id }.toSet()
+}
+
+/** Status tahap memeriksa pesan Owner (tahap 2). Hanya tampil di
+ *  dalam urutan sesudah Owner mengirim pesan; sebagai status diam
+ *  biasa tetap disembunyikan oleh filter v4.0.7. */
+internal fun isCheckingMessageStatus(statusText: String): Boolean {
+    val status = statusText.lowercase()
+    return "memeriksa pesan" in status || "membaca pesan" in status ||
+        "memeriksa chat" in status || "membaca chat" in status
+}
+
+internal enum class DeliveryStage { DELIVERED, CHECKING, TYPING }
+
+/**
+ * Tahap satu agent untuk pesan yang baru dikirim Owner, atau null
+ * bila gelembungnya selesai/kedaluwarsa. [sentAtMs] sebaiknya waktu
+ * pesan Owner menurut server bila sudah terbaca di snapshot, agar
+ * perbandingan dengan last_active_at tidak meleset karena beda jam.
+ */
+internal fun deliveryStage(
+    member: MemberRecord,
+    pending: PendingDelivery,
+    sentAtMs: Long,
+    replied: Boolean,
+    nowMs: Long
+): DeliveryStage? {
+    if (replied) return null
+    val ageMs = nowMs - pending.sentAtMs
+    if (ageMs < 0 || ageMs > DELIVERY_TOTAL_WINDOW_MS) return null
+    val statusFresh = isStatusFresh(member.statusUpdatedAt, nowMs)
+    if (statusFresh && isTypingOrWorkingStatus(member.statusText)) {
+        return DeliveryStage.TYPING
+    }
+    val activeMs = parseIsoToMs(member.lastActiveAt)
+    val statusMs = parseIsoToMs(member.statusUpdatedAt)
+    val seenSinceSend = (activeMs != null && activeMs > sentAtMs) ||
+        (statusMs != null && statusMs > sentAtMs)
+    if ((statusFresh && isCheckingMessageStatus(member.statusText)) ||
+        seenSinceSend
+    ) {
+        return DeliveryStage.CHECKING
+    }
+    return if (ageMs <= DELIVERY_STAGE_WINDOW_MS) {
+        DeliveryStage.DELIVERED
+    } else {
+        null
+    }
+}
+
+private fun deliveryStagePart(
+    member: MemberRecord,
+    stage: DeliveryStage
+): String = when (stage) {
+    DeliveryStage.DELIVERED -> "Pesan disampaikan ke ${member.displayName}…"
+    DeliveryStage.CHECKING -> "${member.displayName} mulai memeriksa…"
+    DeliveryStage.TYPING -> {
+        val status = member.statusText.lowercase()
+        if ("mengerjakan" in status || "menyusun" in status ||
+            "memproses" in status
+        ) {
+            val detail = member.statusText.trim().trimEnd('…', '.')
+            "${member.displayName} sedang $detail…"
+        } else {
+            "${member.displayName} mulai mengetik…"
+        }
+    }
+}
+
+/**
+ * Teks gelembung bertahap untuk agent yang dituju, maks 3 baris
+ * ringkas + "+N". Null bila tidak ada pesan yang ditunggu, semua
+ * sudah membalas, atau sudah kedaluwarsa.
+ */
+internal fun deliveryBubbleText(
+    members: List<MemberRecord>,
+    messages: List<MessageRecord>,
+    ownerMemberId: String,
+    pending: PendingDelivery?,
+    nowMs: Long
+): String? {
+    if (pending == null || pending.targetIds.isEmpty()) return null
+    // Waktu pesan Owner menurut server (pesan Owner pertama sesudah
+    // lastMessageIdBefore) untuk membandingkan aktivitas agent.
+    val ownerMessageMs = messages
+        .filter { it.id > pending.lastMessageIdBefore }
+        .firstOrNull { it.memberId == ownerMemberId }
+        ?.let { parseIsoToMs(it.createdAt) }
+    val sentAtMs = ownerMessageMs ?: pending.sentAtMs
+    val parts = members
+        .filter { it.id in pending.targetIds && !it.isOwner }
+        .mapNotNull { member ->
+            val replied = messages.any {
+                it.id > pending.lastMessageIdBefore &&
+                    it.memberId == member.id
+            }
+            deliveryStage(member, pending, sentAtMs, replied, nowMs)
+                ?.let { deliveryStagePart(member, it) }
+        }
+    if (parts.isEmpty()) return null
+    val shown = parts.take(3)
+    val extra = parts.size - shown.size
+    return if (extra > 0) {
+        shown.joinToString(" • ") + " • +$extra agent lain"
+    } else {
+        shown.joinToString(" • ")
+    }
+}
