@@ -28,6 +28,8 @@ Perlu dicatat, ini bukan push notification. Aplikasi memeriksa secara berkala, j
 
 Di Pengaturan ada menu VPN: WireGuard yang hanya membawa trafik aplikasi ini sendiri. Akun muse.ai dan Ruang Kerja lewat VPN, aplikasi lain di HP tetap seperti biasa. Servernya punya pengguna sendiri — tempel konfigurasi wg-quick dari server WireGuard Anda di menu itu, simpan, lalu nyalakan. Aplikasi ini tidak membawa server atau kunci bawaan, dan konfigurasi yang ditempel disimpan terenkripsi di HP.
 
+Pengguna lain memakai VPN ini dengan cara yang sama, karena yang diterima aplikasi ini konfigurasi WireGuard standar yang ditempel sekali. Ada yang memasang WireGuard di server atau VPS miliknya sendiri: pasang WireGuard di server, buat satu peer untuk HP, lalu tempel konfigurasi client-nya ke menu VPN. Ada juga yang mengunduh berkas konfigurasi WireGuard dari penyedia VPN yang menyediakannya, misalnya Mullvad, Proton VPN, atau IVPN, lalu menempel isinya. Trafik tiap pengguna pergi ke server atau penyedia pilihannya sendiri, tidak pernah lewat server orang lain, dan tidak ada akun yang perlu dibuat di aplikasi ini.
+
 Android hanya mengizinkan satu VPN menyala dalam satu waktu, jadi menyalakan VPN ini akan mematikan VPN lain yang sedang jalan. Di menu VPN ada tombol cek IP publik untuk memastikan IP aplikasi ini benar-benar berubah sesudah VPN menyala.
 
 ## Backend

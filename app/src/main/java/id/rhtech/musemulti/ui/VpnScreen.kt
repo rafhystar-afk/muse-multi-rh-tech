@@ -353,6 +353,27 @@ fun VpnScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MuseColors.TextSecondary
                         )
+                        Text(
+                            text = "Cara pengguna lain memakai VPN",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MuseColors.TextPrimary
+                        )
+                        Text(
+                            text = "Aplikasi ini menerima konfigurasi WireGuard standar " +
+                                "(format wg-quick) yang ditempel sekali di sini. Pengguna " +
+                                "lain biasanya memakai salah satu dari dua cara: memasang " +
+                                "WireGuard di server atau VPS miliknya sendiri lalu menempel " +
+                                "konfigurasi client yang dibuat server itu, atau mengunduh " +
+                                "berkas konfigurasi WireGuard dari penyedia VPN yang " +
+                                "menyediakannya (misalnya Mullvad, Proton VPN, atau IVPN) " +
+                                "lalu menempel isinya di sini. Trafik Anda pergi ke server " +
+                                "atau penyedia pilihan Anda sendiri, tidak pernah lewat " +
+                                "server orang lain, dan tidak perlu akun apa pun di aplikasi ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextSecondary
+                        )
                         OutlinedTextField(
                             value = editorText,
                             onValueChange = { editorText = it },
