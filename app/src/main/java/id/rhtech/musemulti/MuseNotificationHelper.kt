@@ -25,6 +25,9 @@ object MuseNotificationHelper {
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_DOWNLOADS = "unduhan"
+    // v4.0.8: notifikasi tetap selagi VPN dalam aplikasi menyala.
+    private const val CHANNEL_VPN = "vpn"
+    private const val NOTIFICATION_ID_VPN = 4108
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -55,9 +58,57 @@ object MuseNotificationHelper {
             description = "Notifikasi unduhan berkas dari muse.ai selesai atau gagal"
         }
 
+        val vpnChannel = NotificationChannel(
+            CHANNEL_VPN,
+            "VPN Muse Multi",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Penanda VPN dalam aplikasi sedang menyala"
+        }
+
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
         manager.createNotificationChannel(downloadChannel)
+        manager.createNotificationChannel(vpnChannel)
+    }
+
+    /**
+     * v4.0.8: notifikasi tetap (ongoing) selagi VPN menyala, agar
+     * jelas trafik aplikasi ini sedang lewat VPN. Ketuk membuka
+     * aplikasi. Hilang saat VPN dimatikan.
+     */
+    fun showVpnActive(context: Context) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_VPN,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_VPN)
+            .setSmallIcon(R.drawable.ic_notif_muse)
+            .setContentTitle("VPN Muse Multi menyala")
+            .setContentText("Hanya trafik aplikasi ini yang lewat VPN")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(NOTIFICATION_ID_VPN, notification)
+        }
+    }
+
+    fun cancelVpnActive(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_VPN)
+        }
     }
 
     fun showIncomingMessage(

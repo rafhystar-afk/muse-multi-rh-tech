@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v4.0.8: nilai terenkripsi (token perangkat, paket agent, konfigurasi
+     VPN) tidak ikut cadangan Android. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="rh_tech_secure_values.xml" />
+</full-backup-content>

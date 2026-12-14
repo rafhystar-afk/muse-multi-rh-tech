@@ -80,6 +80,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -130,6 +131,8 @@ import id.rhtech.musemulti.ParticipantsScreen
 import id.rhtech.musemulti.R
 import id.rhtech.musemulti.TasksScreen
 import id.rhtech.musemulti.TeamStore
+import id.rhtech.musemulti.VpnLogic
+import id.rhtech.musemulti.VpnManager
 import id.rhtech.musemulti.WorkspaceRecord
 import id.rhtech.musemulti.WorkspaceScreen
 import id.rhtech.musemulti.WorkspaceSettingsScreen
@@ -182,7 +185,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "4.0.3",
+    installedVersion: String = "4.0.8",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -237,6 +240,9 @@ fun AccountSwitcherScreen(
     var showParticipants by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var showWorkspaceSettings by remember { mutableStateOf(false) }
+    // v4.0.8: overlay layar VPN (dibuka dari kartu VPN di Pengaturan).
+    var showVpn by remember { mutableStateOf(false) }
+    val vpnUi by VpnManager.state.collectAsState()
 
     LaunchedEffect(openDownloadsSignal) {
         if (openDownloadsSignal > 0) showDownloads = true
@@ -244,8 +250,11 @@ fun AccountSwitcherScreen(
 
     // Tombol back sistem menutup overlay dulu (paling atas dulu),
     // bukan keluar aplikasi.
-    BackHandler(enabled = showParticipants || showDownloads || showWorkspaceSettings) {
+    BackHandler(
+        enabled = showParticipants || showDownloads || showWorkspaceSettings || showVpn
+    ) {
         when {
+            showVpn -> showVpn = false
             showDownloads -> showDownloads = false
             showParticipants -> showParticipants = false
             showWorkspaceSettings -> showWorkspaceSettings = false
@@ -354,7 +363,13 @@ fun AccountSwitcherScreen(
                         showTeamSection = teamStore != null,
                         workspaceReady = workspaceConfig?.ready == true,
                         onOpenWorkspaceSettings = { showWorkspaceSettings = true },
-                        onOpenDownloads = { showDownloads = true }
+                        onOpenDownloads = { showDownloads = true },
+                        vpnStatusLabel = VpnLogic.statusLabel(
+                            vpnUi.status,
+                            vpnUi.sinceMs,
+                            System.currentTimeMillis()
+                        ),
+                        onOpenVpn = { showVpn = true }
                     )
 
                     // Halaman tim (alpha.10, diaktifkan dari kode dorman):
@@ -461,6 +476,15 @@ fun AccountSwitcherScreen(
                         .background(MuseColors.CanvasBg)
                 ) {
                     DownloadsScreen(onBack = { showDownloads = false })
+                }
+            }
+            if (showVpn) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MuseColors.CanvasBg)
+                ) {
+                    VpnScreen(onBack = { showVpn = false })
                 }
             }
         }

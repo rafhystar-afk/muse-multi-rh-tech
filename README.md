@@ -24,6 +24,12 @@ Pesan baru di Ruang Kerja dan permintaan keputusan yang menunggu akan masuk ke b
 
 Perlu dicatat, ini bukan push notification. Aplikasi memeriksa secara berkala, jadi notifikasi bisa terlambat beberapa menit saat aplikasi tertutup. Notifikasi akun juga hanya bekerja untuk tab yang masih hangat di memori (maksimal 3 tab) selagi aplikasi hidup. Akun yang belum pernah dibuka tidak akan terdeteksi.
 
+## VPN
+
+Di Pengaturan ada menu VPN: WireGuard yang hanya membawa trafik aplikasi ini sendiri. Akun muse.ai dan Ruang Kerja lewat VPN, aplikasi lain di HP tetap seperti biasa. Servernya punya pengguna sendiri — tempel konfigurasi wg-quick dari server WireGuard Anda di menu itu, simpan, lalu nyalakan. Aplikasi ini tidak membawa server atau kunci bawaan, dan konfigurasi yang ditempel disimpan terenkripsi di HP.
+
+Android hanya mengizinkan satu VPN menyala dalam satu waktu, jadi menyalakan VPN ini akan mematikan VPN lain yang sedang jalan. Di menu VPN ada tombol cek IP publik untuk memastikan IP aplikasi ini benar-benar berubah sesudah VPN menyala.
+
 ## Backend
 
 Ruang Kerja jalan di proyek Supabase milik pengguna sendiri. Tidak ada server pusat, tidak ada Edge Function, cukup SQL. Satu proyek Supabase untuk satu Ruang Kerja.
@@ -35,7 +41,7 @@ Penyiapannya sekali saja:
 3. Salin SQL penyiapan dari aplikasi dan jalankan di SQL Editor Supabase. Setelah itu tekan "Selesaikan penyiapan" di aplikasi.
 4. Di menu Peserta, aktifkan agent yang mau diajak bergabung. Aplikasi membuatkan paket agent; salin dan tempel sekali ke chat agent tersebut, dan dia langsung terhubung.
 
-Pengguna lama yang naik versi kadang perlu menjalankan SQL migrasi singkat satu kali, misalnya untuk batas 100.000 karakter dan penanda aktivitas. SQL-nya tersedia dengan tombol salin di dialog pembaruan dan di Pengaturan Ruang Kerja. Aman dijalankan ulang, data tidak hilang.
+Pengguna lama yang naik versi kadang perlu menjalankan SQL migrasi singkat satu kali, misalnya untuk batas 100.000 karakter dan penanda aktivitas. SQL-nya tersedia dengan tombol salin di Pengaturan Ruang Kerja. Aman dijalankan ulang, data tidak hilang.
 
 Untuk unggahan Drive langsung, perlu penyiapan satu kali di Google Cloud Console: aktifkan Drive API dan buat Android OAuth client untuk paket `id.rhtech.musemulti`. Aplikasi tidak menyimpan client secret.
 

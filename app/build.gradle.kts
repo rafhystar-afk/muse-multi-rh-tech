@@ -21,8 +21,8 @@ android {
         applicationId = "id.rhtech.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 40010
-        versionName = "4.0.7"
+        versionCode = 40011
+        versionName = "4.0.8"
     }
 
     signingConfigs {
@@ -90,6 +90,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     // Google Identity Services: AuthorizationClient untuk izin Drive (alpha.15)
     implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // v4.0.8: VPN WireGuard dalam aplikasi (GoBackend), hanya
+    // trafik aplikasi ini lewat IncludedApplications.
+    implementation("com.wireguard.android:tunnel:1.0.20230706")
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,9 @@ fun SettingsPage(
     workspaceReady: Boolean = false,
     onOpenWorkspaceSettings: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    // v4.0.8: VPN WireGuard khusus aplikasi ini.
+    vpnStatusLabel: String = "Mati",
+    onOpenVpn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -326,6 +330,77 @@ fun SettingsPage(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kartu VPN (v4.0.8): WireGuard khusus aplikasi ini.
+        item(key = "vpn_card", contentType = "vpn_card") {
+            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                EditorialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = MuseColors.SurfaceWhite,
+                    borderColor = MuseColors.BorderSubtle
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MuseColors.SurfaceSoft,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VpnKey,
+                                        contentDescription = null,
+                                        tint = MuseColors.TextSecondary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Text(
+                                    text = "VPN",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MuseColors.TextPrimary
+                                )
+                                Text(
+                                    text = "$vpnStatusLabel • hanya trafik aplikasi ini",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MuseColors.TextSecondary,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenVpn,
+                            shape = CircleShape,
+                            color = MuseColors.TextPrimary
+                        ) {
+                            Text(
+                                text = "Buka",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
                         }
                     }
                 }
