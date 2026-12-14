@@ -1,7 +1,10 @@
 package id.rhtech.musemulti.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,9 +78,9 @@ fun SettingsPage(
     workspaceReady: Boolean = false,
     onOpenWorkspaceSettings: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
-    // v4.0.8: VPN WireGuard khusus aplikasi ini.
-    vpnStatusLabel: String = "Mati",
-    onOpenVpn: () -> Unit = {},
+    // v4.0.9: mode Notifikasi selalu aktif (layanan latar depan).
+    notificationsAlwaysActive: Boolean = true,
+    onToggleNotificationsAlwaysActive: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -336,77 +338,6 @@ fun SettingsPage(
             }
         }
 
-        // Kartu VPN (v4.0.8): WireGuard khusus aplikasi ini.
-        item(key = "vpn_card", contentType = "vpn_card") {
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MuseColors.SurfaceSoft,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.VpnKey,
-                                        contentDescription = null,
-                                        tint = MuseColors.TextSecondary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp)
-                            ) {
-                                Text(
-                                    text = "VPN",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.TextPrimary
-                                )
-                                Text(
-                                    text = "$vpnStatusLabel • hanya trafik aplikasi ini",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary,
-                                    maxLines = 2
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = onOpenVpn,
-                            shape = CircleShape,
-                            color = MuseColors.TextPrimary
-                        ) {
-                            Text(
-                                text = "Buka",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // Card 2: Preferensi Aplikasi
         item(key = "prefs_card", contentType = "prefs_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
@@ -460,6 +391,80 @@ fun SettingsPage(
                             checked = workspaceNotificationsEnabled,
                             onCheckedChange = onToggleWorkspaceNotifications
                         )
+
+                        HorizontalDivider(
+                            color = MuseColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Notifikasi selalu aktif",
+                            subtitle = "Aplikasi tetap memantau Ruang Kerja walau tertutup dan HP diam, jadi notifikasi tidak hilang. Ada satu notifikasi tetap berprioritas rendah selama mode ini menyala dan sedikit pemakaian baterai. Bila dimatikan, pemeriksaan hanya tiap 15 menit dan bisa ditunda HP",
+                            checked = notificationsAlwaysActive,
+                            onCheckedChange = onToggleNotificationsAlwaysActive
+                        )
+
+                        Text(
+                            text = "Agar notifikasi tidak ditahan penghemat baterai HP, " +
+                                "izinkan aplikasi ini berjalan tanpa batasan baterai. " +
+                                "Di HP Infinix juga periksa Pengaturan > Baterai > " +
+                                "Penghemat daya dan Pengaturan > Aplikasi > Muse Multi " +
+                                "RH Tech: izinkan jalan di latar belakang dan mulai " +
+                                "otomatis (autostart), jangan dibatasi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+
+                        val powerManager = context.getSystemService(
+                            Context.POWER_SERVICE
+                        ) as? PowerManager
+                        val batteryExempt = powerManager
+                            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+                        Surface(
+                            onClick = {
+                                if (!batteryExempt) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                Uri.parse("package:" + context.packageName)
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = !batteryExempt,
+                            shape = CircleShape,
+                            color = if (batteryExempt) {
+                                MuseColors.SurfaceSoft
+                            } else {
+                                MuseColors.TextPrimary
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.height(44.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (batteryExempt) {
+                                        "Baterai sudah tanpa batasan"
+                                    } else {
+                                        "Izinkan tanpa batasan baterai"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (batteryExempt) {
+                                        MuseColors.TextMuted
+                                    } else {
+                                        Color.White
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

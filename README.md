@@ -22,15 +22,7 @@ Berkas dibagikan lewat folder Google Drive bersama. Lampirkan berkas dari HP, te
 
 Pesan baru di Ruang Kerja dan permintaan keputusan yang menunggu akan masuk ke bilah notifikasi HP, lengkap dengan isi pesannya. Untuk akun-akun di Beranda, notifikasinya cukup berbunyi "Pesan baru dari LOKI" dan sejenisnya, tanpa isi pesan. Ketuk notifikasinya untuk langsung membuka akun atau Ruang Kerja.
 
-Perlu dicatat, ini bukan push notification. Aplikasi memeriksa secara berkala, jadi notifikasi bisa terlambat beberapa menit saat aplikasi tertutup. Notifikasi akun juga hanya bekerja untuk tab yang masih hangat di memori (maksimal 3 tab) selagi aplikasi hidup. Akun yang belum pernah dibuka tidak akan terdeteksi.
-
-## VPN
-
-Di Pengaturan ada menu VPN: WireGuard yang hanya membawa trafik aplikasi ini sendiri. Akun muse.ai dan Ruang Kerja lewat VPN, aplikasi lain di HP tetap seperti biasa. Servernya punya pengguna sendiri — tempel konfigurasi wg-quick dari server WireGuard Anda di menu itu, simpan, lalu nyalakan. Aplikasi ini tidak membawa server atau kunci bawaan, dan konfigurasi yang ditempel disimpan terenkripsi di HP.
-
-Pengguna lain memakai VPN ini dengan cara yang sama, karena yang diterima aplikasi ini konfigurasi WireGuard standar yang ditempel sekali. Ada yang memasang WireGuard di server atau VPS miliknya sendiri: pasang WireGuard di server, buat satu peer untuk HP, lalu tempel konfigurasi client-nya ke menu VPN. Ada juga yang mengunduh berkas konfigurasi WireGuard dari penyedia VPN yang menyediakannya, misalnya Mullvad, Proton VPN, atau IVPN, lalu menempel isinya. Trafik tiap pengguna pergi ke server atau penyedia pilihannya sendiri, tidak pernah lewat server orang lain, dan tidak ada akun yang perlu dibuat di aplikasi ini.
-
-Android hanya mengizinkan satu VPN menyala dalam satu waktu, jadi menyalakan VPN ini akan mematikan VPN lain yang sedang jalan. Di menu VPN ada tombol cek IP publik untuk memastikan IP aplikasi ini benar-benar berubah sesudah VPN menyala.
+Perlu dicatat, ini bukan push notification. Aplikasi memeriksa Ruang Kerja secara berkala. Supaya notifikasi tidak hilang saat HP diam atau aplikasi tertutup, mode Notifikasi selalu aktif menyala secara bawaan: aplikasi tetap memantau di latar belakang dan ada satu notifikasi tetap berprioritas rendah selama mode itu menyala. Mode ini bisa dimatikan di Pengaturan, tapi sesudah itu pemeriksaan hanya tiap 15 menit dan bisa ditunda penghemat baterai HP, jadi notifikasi bisa terlambat atau tidak muncul. Di Pengaturan juga ada tombol untuk mengizinkan aplikasi berjalan tanpa batasan baterai. Notifikasi akun Beranda hanya bekerja untuk tab yang masih hangat di memori (maksimal 3 tab) selagi aplikasi hidup. Akun yang belum pernah dibuka tidak akan terdeteksi.
 
 ## Backend
 

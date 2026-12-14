@@ -172,6 +172,8 @@ class MainActivity : ComponentActivity() {
     private var backgroundMonitorEnabled by mutableStateOf(true)
     // v4.0.2: notifikasi bilah status Ruang Kerja + persetujuan/pilihan.
     private var workspaceNotificationsEnabled by mutableStateOf(true)
+    // v4.0.9: mode Notifikasi selalu aktif (layanan latar depan).
+    private var notificationsAlwaysActive by mutableStateOf(true)
     private var isForeground = false
     private var openDecisionsSignal by mutableIntStateOf(0)
     // v4.0.6: akun yang baru dihangatkan ulang saat aplikasi dimulai;
@@ -217,6 +219,12 @@ class MainActivity : ComponentActivity() {
         cardSoundEnabled = appPrefs.getBoolean("card_sound_enabled", true)
         backgroundMonitorEnabled = appPrefs.getBoolean("bg_monitor_enabled", true)
         workspaceNotificationsEnabled = WorkspaceNotifier.isEnabled(this)
+        notificationsAlwaysActive = NotificationWatch.isAlwaysActive(this)
+        // v4.0.9: fitur VPN dicabut; hapus konfigurasi VPN tersimpan
+        // dan kanal notifikasinya dari versi sebelumnya.
+        Vault.erase(this, "vpn_wireguard_config_v1")
+        Vault.erase(this, "vpn_wireguard_profiles_v1")
+        MuseNotificationHelper.deleteLegacyVpnChannel(this)
         CardSoundEffects.enabled = cardSoundEnabled
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
@@ -229,12 +237,16 @@ class MainActivity : ComponentActivity() {
         } else {
             WorkspaceNotifier.cancel(this)
         }
+        // v4.0.9: layanan pemantau agar notifikasi tetap tiba saat
+        // aplikasi tertutup dan HP diam (default menyala).
+        NotificationWatch.sync(this)
         lifecycleScope.launch {
             while (true) {
                 if (workspaceNotificationsEnabled) {
                     val viewingWorkspace = isForeground &&
                         activeAccountId == null &&
                         selectedHomeTab == HomeTab.WORKSPACE
+                    WorkspaceNotifier.viewingWorkspaceNow = viewingWorkspace
                     runCatching {
                         WorkspaceNotifier.check(
                             this@MainActivity,
@@ -410,6 +422,14 @@ class MainActivity : ComponentActivity() {
                         onToggleWorkspaceNotifications = { enabled ->
                             workspaceNotificationsEnabled = enabled
                             WorkspaceNotifier.setEnabled(this@MainActivity, enabled)
+                            NotificationWatch.sync(this@MainActivity)
+                        },
+                        notificationsAlwaysActive = notificationsAlwaysActive,
+                        onToggleNotificationsAlwaysActive = { enabled ->
+                            notificationsAlwaysActive = enabled
+                            NotificationWatch.setAlwaysActive(
+                                this@MainActivity, enabled
+                            )
                         },
                         openDecisionsSignal = openDecisionsSignal
                     )
@@ -514,6 +534,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         isForeground = false
+        WorkspaceNotifier.viewingWorkspaceNow = false
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         webViewManager.pauseAllWebViews()

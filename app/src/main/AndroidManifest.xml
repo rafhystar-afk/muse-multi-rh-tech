@@ -8,10 +8,12 @@
          diminta hanya saat muse.ai meminta mikrofon; kamera tidak diminta. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- v4.0.8: VPN WireGuard dalam aplikasi. Layanan VPN pustaka
-         WireGuard berjalan sebagai foreground service selagi menyala. -->
+    <!-- v4.0.9: layanan latar depan pemantau notifikasi Ruang Kerja
+         (mode Notifikasi selalu aktif) + hidup lagi sesudah reboot. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="true"
@@ -35,22 +37,23 @@
             </intent-filter>
         </activity>
 
-        <!-- v4.0.8: layanan VPN dari pustaka WireGuard, dideklarasikan
-             ulang di sini agar tipe foreground service-nya jelas di
-             Android 14+. Hanya trafik aplikasi ini yang diarahkan ke
-             VPN (IncludedApplications dipaksa di VpnManager). -->
+        <!-- v4.0.9: layanan pemantau notifikasi Ruang Kerja. -->
         <service
-            android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            android:name=".NotificationWatchService"
             android:exported="false"
-            android:foregroundServiceType="specialUse"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
+            android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="VPN WireGuard khusus trafik aplikasi ini" />
+                android:value="Memantau pesan Ruang Kerja agar notifikasi tiba saat aplikasi tertutup" />
         </service>
+
+        <receiver
+            android:name=".NotificationWatchBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

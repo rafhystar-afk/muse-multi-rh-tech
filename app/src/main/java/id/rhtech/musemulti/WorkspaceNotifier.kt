@@ -16,10 +16,14 @@ import java.util.concurrent.TimeUnit
  *
  * Tanpa push (FCM): deteksi memakai polling RPC Supabase yang sudah
  * ada. Selagi proses aplikasi hidup, MainActivity memeriksa berkala
- * (~10 detik); bila aplikasi tertutup, WorkManager memeriksa paling
- * cepat tiap 15 menit (batas minimum Android). Jadi notifikasi bisa
- * terlambat beberapa menit — tidak seketika seperti aplikasi chat
- * dengan push. Batasan ini ditulis jujur di catatan rilis dan README.
+ * (~10 detik). v4.0.9 menambah mode "Notifikasi selalu aktif":
+ * layanan latar depan memeriksa tiap 45 detik walau aplikasi
+ * tertutup dan HP diam (penyebab lama notifikasi hilang: polling
+ * MainActivity mati bersama proses, WorkManager 15 menit ditunda
+ * Doze/penghemat baterai pabrikan). Bila mode itu dimatikan,
+ * WorkManager memeriksa paling cepat tiap 15 menit sebagai
+ * cadangan. Tetap bukan push seketika; batasan ini ditulis jujur
+ * di catatan rilis dan README.
  *
  * Anti-duplikat/spam: watermark persisten (id pesan terakhir + id
  * persetujuan/pilihan yang sudah dinotifikasi). Pemeriksaan pertama
@@ -152,6 +156,14 @@ internal fun planWorkspaceNotifications(
 }
 
 object WorkspaceNotifier {
+    /**
+     * v4.0.9: true selagi Owner membuka tab Ruang Kerja di latar
+     * depan (diisi MainActivity). Layanan pemantau membacanya agar
+     * tidak menotifikasi pesan yang sedang dilihat Owner.
+     */
+    @Volatile
+    var viewingWorkspaceNow: Boolean = false
+
     private const val PREFS = "workspace_notifications"
     private const val APP_PREFS = "muse_app_prefs"
     private const val KEY_ENABLED = "workspace_notifications_enabled"

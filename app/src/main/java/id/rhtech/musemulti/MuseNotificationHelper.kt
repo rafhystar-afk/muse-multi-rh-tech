@@ -25,9 +25,9 @@ object MuseNotificationHelper {
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_DOWNLOADS = "unduhan"
-    // v4.0.8: notifikasi tetap selagi VPN dalam aplikasi menyala.
-    private const val CHANNEL_VPN = "vpn"
-    private const val NOTIFICATION_ID_VPN = 4108
+    // v4.0.9: notifikasi tetap layanan pemantau notifikasi.
+    private const val CHANNEL_WATCH = "pantau_notifikasi"
+    const val NOTIFICATION_ID_WATCH = 4109
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -58,27 +58,27 @@ object MuseNotificationHelper {
             description = "Notifikasi unduhan berkas dari muse.ai selesai atau gagal"
         }
 
-        val vpnChannel = NotificationChannel(
-            CHANNEL_VPN,
-            "VPN Muse Multi",
+        val watchChannel = NotificationChannel(
+            CHANNEL_WATCH,
+            "Pantau Notifikasi",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Penanda VPN dalam aplikasi sedang menyala"
+            description = "Penanda mode Notifikasi selalu aktif sedang jalan"
+            setShowBadge(false)
         }
 
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
         manager.createNotificationChannel(downloadChannel)
-        manager.createNotificationChannel(vpnChannel)
+        manager.createNotificationChannel(watchChannel)
     }
 
     /**
-     * v4.0.8: notifikasi tetap (ongoing) selagi VPN menyala, agar
-     * jelas trafik aplikasi ini sedang lewat VPN. Ketuk membuka
-     * aplikasi. Hilang saat VPN dimatikan.
+     * v4.0.9: notifikasi tetap (ongoing) berprioritas rendah untuk
+     * layanan pemantau "Notifikasi selalu aktif". Ketuk membuka
+     * aplikasi. Hilang saat saklarnya dimatikan di Pengaturan.
      */
-    fun showVpnActive(context: Context) {
-        if (!canPostNotifications(context)) return
+    fun watchNotification(context: Context): android.app.Notification {
         ensureChannels(context)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -86,29 +86,29 @@ object MuseNotificationHelper {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID_VPN,
+            NOTIFICATION_ID_WATCH,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_VPN)
+        return NotificationCompat.Builder(context, CHANNEL_WATCH)
             .setSmallIcon(R.drawable.ic_notif_muse)
-            .setContentTitle("VPN Muse Multi menyala")
-            .setContentText("Hanya trafik aplikasi ini yang lewat VPN")
+            .setContentTitle("Notifikasi Ruang Kerja selalu aktif")
+            .setContentText("Memantau pesan agent dan permintaan keputusan")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(NOTIFICATION_ID_VPN, notification)
-        }
     }
 
-    fun cancelVpnActive(context: Context) {
-        runCatching {
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_VPN)
-        }
+    /** Hapus sisa kanal VPN v4.0.8 sesudah fitur VPN dicabut (v4.0.9). */
+    fun deleteLegacyVpnChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? NotificationManager ?: return
+        runCatching { manager.deleteNotificationChannel("vpn") }
+        runCatching { NotificationManagerCompat.from(context).cancel(4108) }
     }
 
     fun showIncomingMessage(
