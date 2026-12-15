@@ -16,6 +16,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
@@ -70,6 +75,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,7 +117,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.SolidColor
@@ -145,6 +156,7 @@ import id.rhtech.musemulti.ui.taskCounts
 import id.rhtech.musemulti.ui.taskEmptyKind
 import id.rhtech.musemulti.ui.taskProgressFraction
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -720,6 +732,169 @@ private fun MentionText(body: String, color: Color, mentionColor: Color) {
     }
 }
 
+/**
+ * v4.1.0 geser-untuk-balas: geser gelembung pesan ke kanan untuk
+ * membalasnya. Ikon balas muncul di kiri, ada getaran kecil saat
+ * ambang tercapai, lalu gelembung memegas kembali. Geseran vertikal
+ * daftar pesan tidak terganggu. Tahan lama gelembung juga membuka
+ * menu "Balas" sebagai jalan lain.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SwipeToReplyBox(
+    dark: Boolean,
+    onReply: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = palette(dark)
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val maxOffsetPx = with(density) { 76.dp.toPx() }
+    val thresholdPx = with(density) { 56.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.fillMaxWidth()) {
+        if (offsetX.value > 4f) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (offsetX.value >= thresholdPx) colors.navy
+                        else colors.line
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Reply,
+                    contentDescription = "Balas pesan",
+                    tint = if (offsetX.value >= thresholdPx) {
+                        Color.White
+                    } else {
+                        colors.muted
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = { menuOpen = true }
+                )
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val triggered = offsetX.value >= thresholdPx
+                            scope.launch {
+                                offsetX.animateTo(0f, spring())
+                            }
+                            if (triggered) {
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.LongPress
+                                )
+                                onReply()
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { offsetX.animateTo(0f, spring()) }
+                        }
+                    ) { change, dragAmount ->
+                        val next = (offsetX.value + dragAmount)
+                            .coerceIn(0f, maxOffsetPx)
+                        if (next != offsetX.value) {
+                            change.consume()
+                            scope.launch { offsetX.snapTo(next) }
+                        }
+                    }
+                }
+        ) {
+            content()
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.background(colors.card)
+        ) {
+            DropdownMenuItem(
+                text = { Text("Balas", color = colors.ink) },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        tint = colors.navy
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    onReply()
+                }
+            )
+        }
+    }
+}
+
+/**
+ * v4.1.0: badan pesan dengan blok kutipan bila baris pertamanya
+ * format balasan; selain itu teks biasa seperti sebelumnya.
+ */
+@Composable
+private fun MessageBodyWithQuote(
+    body: String,
+    color: Color,
+    mentionColor: Color,
+    quoteBackground: Color,
+    quoteTextColor: Color,
+    senderNameFor: (String) -> String
+) {
+    val parsed = ReplyQuoteLogic.parse(body)
+    if (parsed == null) {
+        MentionText(body, color, mentionColor)
+        return
+    }
+    val (quote, rest) = parsed
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(quoteBackground)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .heightIn(min = 30.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(mentionColor)
+            )
+            Column {
+                Text(
+                    senderNameFor(quote.memberId),
+                    color = mentionColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    quote.excerpt,
+                    color = quoteTextColor,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (rest.isNotBlank()) {
+            MentionText(rest, color, mentionColor)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(
@@ -805,6 +980,16 @@ fun WorkspaceScreen(
     // v4.0.8: pesan Owner yang baru terkirim, untuk gelembung
     // bertahap disampaikan -> memeriksa -> mengetik.
     var pendingDelivery by remember { mutableStateOf<PendingDelivery?>(null) }
+    // v4.1.0: target balasan (geser-untuk-balas) + estafet antar-agent.
+    var replyTarget by remember {
+        mutableStateOf<Pair<MessageRecord, String>?>(null)
+    }
+    var showEstafetSheet by remember { mutableStateOf(false) }
+    var estafetState by remember { mutableStateOf<EstafetState?>(null) }
+    var estafetBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        estafetState = EstafetEngine.current(context)
+    }
 
     suspend fun refresh() {
         try {
@@ -990,6 +1175,10 @@ fun WorkspaceScreen(
     LaunchedEffect(config, token) {
         while (true) {
             refresh()
+            // v4.1.0: mesin estafet diperiksa bersama polling chat;
+            // layanan pemantau mengambil alih saat aplikasi tertutup.
+            runCatching { EstafetEngine.tick(context) }
+            estafetState = EstafetEngine.current(context)
             delay(5_000)
         }
     }
@@ -1160,6 +1349,19 @@ fun WorkspaceScreen(
                     }
                 }
             }
+            // v4.1.0: tombol estafet antar-agent di samping lonceng.
+            IconButton(
+                onClick = { showEstafetSheet = true },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    Icons.Filled.SwapHoriz,
+                    contentDescription = "Estafet antar-agent",
+                    tint = if (estafetState != null) colors.green
+                    else colors.muted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             // Lonceng pengingat keputusan (alpha.17): di samping
             // gerigi; lencana = persetujuan + pilihan yang menunggu
             // keputusan Bos, hilang bila tidak ada. Ketuk membuka
@@ -1212,6 +1414,54 @@ fun WorkspaceScreen(
                 )
             }
         }
+        // v4.1.0: banner estafet berjalan, selalu terlihat sampai
+        // selesai/dibatalkan/timeout.
+        estafetState?.let { estafet ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.softGreen,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, colors.green.copy(alpha = 0.45f)
+                )
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.SwapHoriz,
+                        contentDescription = null,
+                        tint = colors.green,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        EstafetLogic.bannerText(estafet, presenceNowMs),
+                        color = colors.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        enabled = !estafetBusy,
+                        onClick = {
+                            estafetBusy = true
+                            scope.launch {
+                                runCatching { EstafetEngine.cancel(context) }
+                                estafetState = EstafetEngine.current(context)
+                                estafetBusy = false
+                                refresh()
+                            }
+                        }
+                    ) {
+                        Text("Batalkan", color = colors.red)
+                    }
+                }
+            }
+        }
         if (snapshot == null && !loadFailed) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.navy)
@@ -1255,6 +1505,15 @@ fun WorkspaceScreen(
                         val memberColor = parseHexColor(
                             member?.colorHex ?: "", colors.navy
                         )
+                        val senderName =
+                            member?.displayName ?: message.memberId
+                        SwipeToReplyBox(
+                            dark = dark,
+                            onReply = {
+                                replyTarget = message to senderName
+                                composerFocus.requestFocus()
+                            }
+                        ) {
                         if (mine) {
                             // Pesan Bos: gelembung navy rata kanan, jam di bawah.
                             Column(
@@ -1278,8 +1537,19 @@ fun WorkspaceScreen(
                                         ),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        MentionText(
-                                            message.body, Color.White, colors.accentBlue
+                                        MessageBodyWithQuote(
+                                            body = message.body,
+                                            color = Color.White,
+                                            mentionColor = colors.accentBlue,
+                                            quoteBackground = Color.White
+                                                .copy(alpha = 0.16f),
+                                            quoteTextColor = Color.White
+                                                .copy(alpha = 0.85f),
+                                            senderNameFor = { id ->
+                                                snapshot?.members
+                                                    ?.firstOrNull { it.id == id }
+                                                    ?.displayName ?: id
+                                            }
                                         )
                                         message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
                                             MessageFileContent(
@@ -1389,8 +1659,18 @@ fun WorkspaceScreen(
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            MentionText(
-                                                message.body, colors.ink, colors.navy
+                                            MessageBodyWithQuote(
+                                                body = message.body,
+                                                color = colors.ink,
+                                                mentionColor = colors.navy,
+                                                quoteBackground = colors.canvas,
+                                                quoteTextColor = colors.muted,
+                                                senderNameFor = { id ->
+                                                    snapshot?.members
+                                                        ?.firstOrNull {
+                                                            it.id == id
+                                                        }?.displayName ?: id
+                                                }
                                             )
                                             message.fileUrl?.takeIf { message.hasFileCard }?.let { fileUrl ->
                                                 MessageFileContent(
@@ -1405,6 +1685,7 @@ fun WorkspaceScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1732,6 +2013,61 @@ fun WorkspaceScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.End
             )
         }
+        // v4.1.0: bilah kutipan di atas composer saat membalas.
+        replyTarget?.let { (quoted, quotedName) ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.card,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, colors.line
+                )
+            ) {
+                Row(
+                    Modifier.padding(
+                        start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        tint = colors.navy,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Membalas $quotedName",
+                            color = colors.navy,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            ReplyQuoteLogic.excerptOf(quoted.body),
+                            color = colors.muted,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { replyTarget = null },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Batalkan balasan",
+                            tint = colors.muted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
         // Composer menyatu (alpha.13): satu bilah membulat, lampiran di
         // kiri dalam, tombol kirim lingkaran navy di kanan dalam.
         Surface(
@@ -1798,8 +2134,16 @@ fun WorkspaceScreen(
                     modifier = Modifier
                         .size(42.dp)
                         .clickable {
-                            val text = draftValue.text.trim()
-                            if (text.isEmpty() || busy || uploading) return@clickable
+                            val draftText = draftValue.text.trim()
+                            if (draftText.isEmpty() || busy || uploading) {
+                                return@clickable
+                            }
+                            // v4.1.0: balasan membawa baris kutipan.
+                            val text = replyTarget?.let { (quoted, _) ->
+                                ReplyQuoteLogic.buildReplyBody(
+                                    quoted.memberId, quoted.body, draftText
+                                )
+                            } ?: draftText
                             if (!canSendMessage(text)) {
                                 actionError = messageTooLongText(text.length)
                                 return@clickable
@@ -1817,6 +2161,7 @@ fun WorkspaceScreen(
                                 try {
                                     WorkspaceApi.send(config, token, text)
                                     draftValue = TextFieldValue("")
+                                    replyTarget = null
                                     pendingDelivery = PendingDelivery(
                                         targetIds = targets,
                                         sentAtMs = System.currentTimeMillis(),
@@ -2105,6 +2450,239 @@ fun WorkspaceScreen(
                     TextButton(onClick = { decidingChoice = null }) { Text("Batal") }
                 }
             )
+        }
+
+        // v4.1.0: lembar estafet antar-agent — pilih urutan agent,
+        // instruksi awal, instruksi lanjutan, dan batas waktu.
+        if (showEstafetSheet) {
+            val agentMembers = (snapshot?.members ?: emptyList())
+                .filter { !it.isOwner && it.id != config.owner.memberId }
+            var selectedIds by remember {
+                mutableStateOf<List<String>>(emptyList())
+            }
+            var estafetInstruction by remember { mutableStateOf("") }
+            var estafetFollowUp by remember {
+                mutableStateOf(EstafetLogic.DEFAULT_FOLLOW_UP)
+            }
+            var estafetTimeout by remember { mutableStateOf(10) }
+            ModalBottomSheet(
+                onDismissRequest = { showEstafetSheet = false },
+                sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true
+                ),
+                containerColor = colors.canvas
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.88f)
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Estafet antar-agent",
+                        color = colors.ink,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Pilih agent berurutan (ketuk untuk menambah, " +
+                            "ketuk lagi untuk melepas). Aplikasi mengirim " +
+                            "instruksi ke agent pertama, lalu setiap " +
+                            "balasannya diteruskan otomatis ke agent " +
+                            "berikutnya sampai urutan habis. Agent harus " +
+                            "sedang aktif memantau Ruang Kerja, dan mode " +
+                            "Notifikasi selalu aktif perlu menyala agar " +
+                            "estafet tetap jalan saat HP diam. Bila agent " +
+                            "meminta keputusan Anda, estafet jeda sampai " +
+                            "keputusan itu selesai.",
+                        color = colors.muted,
+                        fontSize = 13.sp
+                    )
+                    if (estafetState != null) {
+                        Text(
+                            "Masih ada estafet yang berjalan. Batalkan " +
+                                "dulu dari banner di atas chat sebelum " +
+                                "memulai yang baru.",
+                            color = colors.red,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(agentMembers, key = { it.id }) { member ->
+                            val order = selectedIds.indexOf(member.id)
+                            val selected = order >= 0
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedIds = if (selected) {
+                                            selectedIds - member.id
+                                        } else if (
+                                            selectedIds.size <
+                                            EstafetLogic.MAX_AGENTS
+                                        ) {
+                                            selectedIds + member.id
+                                        } else {
+                                            selectedIds
+                                        }
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) colors.softGreen
+                                else colors.card,
+                                border = androidx.compose.foundation
+                                    .BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.green
+                                        else colors.line
+                                    )
+                            ) {
+                                Row(
+                                    Modifier.padding(
+                                        horizontal = 14.dp, vertical = 10.dp
+                                    ),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AvatarBadge(
+                                        member.displayName.take(1)
+                                            .uppercase(),
+                                        parseHexColor(
+                                            member.colorHex, colors.navy
+                                        ),
+                                        34
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            member.displayName,
+                                            color = colors.ink,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            "@${member.id}",
+                                            color = colors.muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (selected) {
+                                        Box(
+                                            Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.green),
+                                            contentAlignment =
+                                                Alignment.Center
+                                        ) {
+                                            Text(
+                                                "${order + 1}",
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (selectedIds.isNotEmpty()) {
+                        Text(
+                            "Urutan: " + selectedIds.joinToString(
+                                " \u2192 "
+                            ) { id ->
+                                agentMembers.firstOrNull { it.id == id }
+                                    ?.displayName ?: id
+                            },
+                            color = colors.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    TextFieldBox(
+                        dark, estafetInstruction,
+                        { estafetInstruction = it },
+                        "Instruksi awal untuk agent pertama",
+                        singleLine = false
+                    )
+                    TextFieldBox(
+                        dark, estafetFollowUp,
+                        { estafetFollowUp = it },
+                        "Instruksi untuk agent berikutnya",
+                        singleLine = false
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Batas waktu per agent:",
+                            color = colors.muted,
+                            fontSize = 13.sp
+                        )
+                        EstafetLogic.TIMEOUT_CHOICES_MINUTES.forEach { mins ->
+                            FilterChip(
+                                selected = estafetTimeout == mins,
+                                onClick = { estafetTimeout = mins },
+                                label = { Text("$mins mnt") }
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            estafetBusy = true
+                            scope.launch {
+                                val error = EstafetEngine.start(
+                                    context = context,
+                                    sequenceIds = selectedIds,
+                                    sequenceNames = selectedIds.map { id ->
+                                        agentMembers
+                                            .firstOrNull { it.id == id }
+                                            ?.displayName ?: id
+                                    },
+                                    instruction = estafetInstruction,
+                                    followUp = estafetFollowUp,
+                                    timeoutMinutes = estafetTimeout
+                                )
+                                estafetBusy = false
+                                if (error != null) {
+                                    actionError = error
+                                } else {
+                                    showEstafetSheet = false
+                                    estafetState =
+                                        EstafetEngine.current(context)
+                                    refresh()
+                                }
+                            }
+                        },
+                        enabled = !estafetBusy &&
+                            estafetState == null &&
+                            selectedIds.size >= EstafetLogic.MIN_AGENTS &&
+                            estafetInstruction.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.navy
+                        )
+                    ) {
+                        Text(
+                            if (estafetBusy) "Memulai\u2026"
+                            else "Mulai estafet"
+                        )
+                    }
+                }
+            }
         }
 
         memberPrompt?.let { prompt ->

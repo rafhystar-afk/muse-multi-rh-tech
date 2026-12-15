@@ -295,6 +295,8 @@ class WorkspaceNotificationWorker(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ok = WorkspaceNotifier.check(applicationContext, viewingWorkspace = false)
+        // v4.1.0: cadangan pemeriksaan estafet bila layanan pemantau mati.
+        runCatching { EstafetEngine.tick(applicationContext) }
         return if (ok) Result.success() else Result.retry()
     }
 }

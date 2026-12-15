@@ -120,6 +120,11 @@ class NotificationWatchService : Service() {
                         viewingWorkspace = WorkspaceNotifier.viewingWorkspaceNow
                     )
                 }.getOrDefault(false)
+                // v4.1.0: estafet antar-agent ikut diperiksa di sini
+                // agar tetap berjalan saat aplikasi tertutup/HP diam.
+                runCatching {
+                    EstafetEngine.tick(this@NotificationWatchService)
+                }
                 failures = if (ok) 0 else failures + 1
                 delay(NotificationWatchLogic.nextDelayMs(failures))
             }

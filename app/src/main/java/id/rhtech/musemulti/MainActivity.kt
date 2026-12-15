@@ -254,6 +254,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                // v4.1.0: estafet antar-agent diperiksa juga dari
+                // polling aplikasi (selain layanan pemantau).
+                runCatching { EstafetEngine.tick(this@MainActivity) }
                 delay(10_000L)
             }
         }

@@ -271,6 +271,33 @@ object MuseNotificationHelper {
     private const val REQUEST_CODE_DECISIONS = 4103
 
     /**
+     * v4.1.0: kemajuan estafet antar-agent (lanjut/jeda/selesai/
+     * berhenti/dibatalkan). Ketuk membuka tab Ruang Kerja. Id tetap
+     * agar kabar berikutnya menggantikan yang lama.
+     */
+    fun showEstafet(context: Context, title: String, text: String) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.drawable.ic_notif_muse)
+            .setContentTitle("Ruang Kerja \u2022 $title")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(
+                buildWorkspacePendingIntent(context, openDecisions = false)
+            )
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(NOTIFICATION_ID_ESTAFET, notification)
+        }
+    }
+
+    private const val NOTIFICATION_ID_ESTAFET = 4110
+
+    /**
      * alpha.16: notifikasi unduhan blob selesai/gagal. Ketuk membuka
      * berkasnya (URI MediaStore, atau FileProvider untuk berkas lama
      * Android < 10); bila berkas tidak bisa dibuka, ketuk membuka

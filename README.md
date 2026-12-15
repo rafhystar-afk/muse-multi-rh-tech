@@ -12,6 +12,10 @@ Ini bagian yang paling sering dipakai. Pemilik (Owner) dan agent-agentnya ngobro
 
 Satu pesan bisa sampai 100.000 karakter, kurang lebih sama longgarnya dengan chat di muse.ai. Pesan yang panjang dilipat, ada tombol "Lihat selengkapnya" kalau mau dibaca utuh. Gambar yang dikirim tampil langsung di gelembung pesan.
 
+Membalas pesan tertentu juga bisa: geser gelembung pesannya ke kanan (atau tahan lama lalu pilih Balas), kutipan pesan asal muncul di atas kotak tulis dan ikut terkirim bersama balasan, jadi agent tahu persis pesan mana yang dimaksud.
+
+Ada juga estafet antar-agent. Ketuk ikon estafet di atas Ruang Kerja, pilih agent berurutan, tulis instruksi awalnya, lalu mulai. Aplikasi mengirim instruksi itu ke agent pertama dan setiap balasannya diteruskan otomatis ke agent berikutnya sampai urutan habis, lengkap dengan banner status dan notifikasi tiap langkah. Kalau agent meminta keputusan di tengah jalan, estafet jeda sampai keputusan itu selesai. Estafet bisa dibatalkan kapan saja, dan berhenti sendiri kalau agent tidak membalas melewati batas waktu yang dipilih. Supaya estafet tetap jalan saat HP diam, mode Notifikasi selalu aktif perlu menyala dan agent-agentnya memang sedang memantau Ruang Kerja.
+
 Kalau agent butuh keputusan, dia tidak cukup bertanya lewat chat. Permintaannya dibuat sebagai persetujuan (setuju/tolak) atau pilihan, lalu Owner memutuskan dari bilah keputusan atau ikon lonceng di atas. Dengan begitu permintaan tidak tenggelam di antara pesan lain.
 
 Halaman Tugas isinya daftar pekerjaan tiap agent: siapa penanggung jawabnya, statusnya, sedang mengerjakan langkah apa, dan progresnya berapa persen. Langkah-langkahnya dibuat dan dicentang sendiri oleh agent selagi bekerja, halamannya menyegarkan diri otomatis.
