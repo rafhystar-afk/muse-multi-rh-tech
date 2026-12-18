@@ -53,6 +53,26 @@ import org.json.JSONObject
 internal fun stripWebViewMarker(userAgent: String?): String =
     userAgent.orEmpty().replace("; wv", "")
 
+// v4.1.1 (timpa): halaman ruang/artefak muse.ai tidak boleh
+// diganggu injeksi pengamat kuota (pembungkus fetch yang
+// meng-clone respons bisa menggagalkan muat ruang).
+internal fun isSpaceLikeUrl(url: String?): Boolean {
+    val path = url.orEmpty().substringBefore('?').substringBefore('#').lowercase()
+    return listOf("/spaces/", "/space/", "/artifacts/", "/artifact/")
+        .any { path.contains(it) }
+}
+
+internal fun shouldInjectUsageObserver(url: String?): Boolean =
+    url?.contains("muse.ai", ignoreCase = true) == true && !isSpaceLikeUrl(url)
+
+// URL halaman yang aman dibuka di browser luar (fallback ruang).
+internal fun externalBrowserUrl(url: String?): String? {
+    val clean = url?.trim().orEmpty()
+    return clean.takeIf {
+        (it.startsWith("https://") || it.startsWith("http://")) && it.length > 10
+    }
+}
+
 class MuseWebViewManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     // Permintaan mikrofon WebView yang sedang menunggu izin runtime
@@ -205,7 +225,7 @@ class MuseWebViewManager {
                 allowFileAccess = true
                 allowContentAccess = true
                 mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(true)
@@ -243,7 +263,7 @@ class MuseWebViewManager {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {
-                        view.evaluateJavascript(USAGE_OBSERVER_JS, null)
+                        if (shouldInjectUsageObserver(url)) view.evaluateJavascript(USAGE_OBSERVER_JS, null)
                         // Unduhan blob: tautan a[download] blob: dicegat
                         // dan ditulis via DownloadBridge (MediaStore).
                         view.evaluateJavascript(BLOB_HOOK, null)
@@ -403,7 +423,7 @@ class MuseWebViewManager {
                 allowFileAccess = true
                 allowContentAccess = true
                 mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(true)
@@ -430,7 +450,7 @@ class MuseWebViewManager {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {
-                        view.evaluateJavascript(USAGE_OBSERVER_JS, null)
+                        if (shouldInjectUsageObserver(url)) view.evaluateJavascript(USAGE_OBSERVER_JS, null)
                         view.evaluateJavascript(BLOB_HOOK, null)
                     }
                 }
@@ -540,16 +560,17 @@ class MuseWebViewManager {
     }
 
     private fun configureIsolatedProfile(webView: WebView, profileId: String) {
+        // Cookie pihak ketiga (iframe ruang asal lain) harus diterima
+        // di manajer profil DAN manajer global, sebelum muat pertama.
         if (isMultiProfileSupported) {
             val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
             WebViewCompat.setProfile(webView, profileId)
             profile.cookieManager.setAcceptCookie(true)
             profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
-        } else {
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(webView, true)
         }
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
     }
 
     private fun enqueueDownload(
@@ -1107,7 +1128,7 @@ class MuseWebViewManager {
                         window.MuseContainerBridge.onSessionStatus('', '', true);
                       }
                     }
-                    if (url && (url === '/' || url.indexOf('muse.ai/') !== -1) && url.indexOf('/api/falco') === -1) {
+                    if (url === '/' || url === location.origin + '/') {
                       var clone = res.clone();
                       clone.text().then(function(txt) {
                         var subParsed = parseRscText(txt);

@@ -1,6 +1,9 @@
 package id.rhtech.musemulti.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +54,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +83,7 @@ fun WebViewWorkspaceScreen(
     var currentWebView by remember(activeAccount.id) { mutableStateOf<WebView?>(null) }
     var switcherMenuExpanded by remember(activeAccount.id) { mutableStateOf(false) }
     var moreMenuExpanded by remember(activeAccount.id) { mutableStateOf(false) }
+    val uiContext = LocalContext.current
 
     val latestOnBackToAccounts by rememberUpdatedState(onBackToAccounts)
     val latestOnSwitchAccount by rememberUpdatedState(onSwitchAccount)
@@ -339,6 +345,31 @@ fun WebViewWorkspaceScreen(
                         onClick = {
                             moreMenuExpanded = false
                             latestOnWebAction("hatch-nav-search")
+                        }
+                    )
+                    // Fallback jujur: ruang yang tidak bisa dimuat di
+                    // WebView aplikasi dibuka di Chrome/browser luar.
+                    DropdownMenuItem(
+                        text = { Text("Buka di Chrome", color = MuseColors.WorkspaceTextPrimary) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInBrowser,
+                                contentDescription = null,
+                                tint = MuseColors.Accent
+                            )
+                        },
+                        onClick = {
+                            moreMenuExpanded = false
+                            val target = id.rhtech.musemulti.externalBrowserUrl(currentWebView?.url)
+                            if (target == null) {
+                                Toast.makeText(uiContext, "Halaman belum siap dibuka di Chrome", Toast.LENGTH_SHORT).show()
+                            } else {
+                                runCatching {
+                                    uiContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                                }.onFailure {
+                                    Toast.makeText(uiContext, "Tidak ada browser untuk membuka halaman ini", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         }
                     )
                     DropdownMenuItem(
