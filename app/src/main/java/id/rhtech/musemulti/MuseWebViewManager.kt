@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
+import android.os.Message
 import android.os.SystemClock
 import android.os.Looper
 import android.view.View
@@ -30,6 +31,9 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
@@ -43,12 +47,22 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
+// v4.1.1: buang penanda "; wv" dari user-agent WebView bawaan
+// agar situs (mis. Spaces muse.ai) memperlakukannya seperti
+// Chrome biasa. Sisa user-agent tidak diubah.
+internal fun stripWebViewMarker(userAgent: String?): String =
+    userAgent.orEmpty().replace("; wv", "")
+
 class MuseWebViewManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     // Permintaan mikrofon WebView yang sedang menunggu izin runtime
     // (alpha.16); hanya satu yang ditahan, permintaan baru menolak lama.
     private var pendingMicRequest: PermissionRequest? = null
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
+    // v4.1.1: jendela popup (window.open/target=_blank, mis. Spaces
+    // muse.ai) per akun: overlay + WebView popup-nya.
+    private val popupOverlays = mutableMapOf<String, FrameLayout>()
+    private val popupWebViews = mutableMapOf<String, WebView>()
     // alpha.18: waktu WebView mulai hangat di RAM (elapsedRealtime),
     // agar halaman Sesi menampilkan durasi RAM yang benar-benar
     // berjalan, bukan total durasi foreground lama yang membeku.
@@ -197,6 +211,14 @@ class MuseWebViewManager {
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
+                // v4.1.1: Spaces muse.ai membuka jendela/iframe asal
+                // lain lewat window.open; tanpa multi-window halaman
+                // gagal dimuat ("Tidak bisa memuat ruang ini").
+                setSupportMultipleWindows(true)
+                javaScriptCanOpenWindowsAutomatically = true
+                // Buang penanda "; wv" agar situs memperlakukan
+                // WebView seperti Chrome biasa.
+                userAgentString = stripWebViewMarker(userAgentString)
             }
 
             addJavascriptInterface(MuseUsageBridge(account.id), "MuseContainerBridge")
@@ -260,38 +282,26 @@ class MuseWebViewManager {
                 // Bila izin runtime belum ada, Activity memintanya dulu
                 // ke pengguna, baru permintaan WebView diputuskan.
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    if (request == null) return
-                    val audioGranted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    when (
-                        decideMicPermission(
-                            origin = request.origin?.toString(),
-                            resources = request.resources?.toList().orEmpty(),
-                            audioPermissionGranted = audioGranted
-                        )
-                    ) {
-                        MicPermissionDecision.GRANT ->
-                            request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                        MicPermissionDecision.DENY -> request.deny()
-                        MicPermissionDecision.REQUEST_RUNTIME_PERMISSION -> {
-                            pendingMicRequest?.deny()
-                            pendingMicRequest = request
-                            onRequestMicrophonePermission { granted ->
-                                val pending = pendingMicRequest
-                                pendingMicRequest = null
-                                if (pending == null) return@onRequestMicrophonePermission
-                                if (granted) {
-                                    pending.grant(
-                                        arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                                    )
-                                } else {
-                                    pending.deny()
-                                }
-                            }
-                        }
-                    }
+                    handleMicPermissionRequest(context, request, onRequestMicrophonePermission)
+                }
+
+                // v4.1.1: window.open/target=_blank (Spaces) dibuka
+                // sebagai WebView popup di atas WebView akun ini.
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    if (view == null || resultMsg == null) return false
+                    return openPopupWindow(
+                        context, account, view,
+                        onShowFileChooser, onRequestMicrophonePermission, resultMsg
+                    )
+                }
+
+                override fun onCloseWindow(window: WebView?) {
+                    closePopupWindow(account.id)
                 }
 
                 override fun onPermissionRequestCanceled(request: PermissionRequest?) {
@@ -320,6 +330,213 @@ class MuseWebViewManager {
         cachedWebViews[account.id] = webView
         warmSinceElapsedMsById[account.id] = SystemClock.elapsedRealtime()
         return webView
+    }
+
+
+    // v4.1.1: izin mikrofon WebView (dipakai WebView utama + popup).
+    private fun handleMicPermissionRequest(
+        context: Context,
+        request: PermissionRequest?,
+        onRequestMicrophonePermission: ((Boolean) -> Unit) -> Unit
+    ) {
+        if (request == null) return
+        val audioGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        when (
+            decideMicPermission(
+                origin = request.origin?.toString(),
+                resources = request.resources?.toList().orEmpty(),
+                audioPermissionGranted = audioGranted
+            )
+        ) {
+            MicPermissionDecision.GRANT ->
+                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            MicPermissionDecision.DENY -> request.deny()
+            MicPermissionDecision.REQUEST_RUNTIME_PERMISSION -> {
+                pendingMicRequest?.deny()
+                pendingMicRequest = request
+                onRequestMicrophonePermission { granted ->
+                    val pending = pendingMicRequest
+                    pendingMicRequest = null
+                    if (pending == null) return@onRequestMicrophonePermission
+                    if (granted) {
+                        pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pending.deny()
+                    }
+                }
+            }
+        }
+    }
+
+    // v4.1.1: buka jendela popup di atas WebView akun. Popup memakai
+    // profil/cookie terisolasi akun yang sama, pengaturan dan bridge
+    // yang sama, dengan bilah atas berisi tombol Tutup.
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openPopupWindow(
+        context: Context,
+        account: MuseAccount,
+        parent: WebView,
+        onShowFileChooser: (
+            ValueCallback<Array<Uri>>,
+            WebChromeClient.FileChooserParams
+        ) -> Boolean,
+        onRequestMicrophonePermission: ((Boolean) -> Unit) -> Unit,
+        resultMsg: Message
+    ): Boolean {
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        closePopupWindow(account.id)
+
+        val popup = WebView(context).apply {
+            configureIsolatedProfile(this, account.id)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            setBackgroundColor(0xFF060A07.toInt())
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                allowFileAccess = true
+                allowContentAccess = true
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+                setSupportMultipleWindows(true)
+                javaScriptCanOpenWindowsAutomatically = true
+                userAgentString = stripWebViewMarker(userAgentString)
+            }
+            addJavascriptInterface(MuseUsageBridge(account.id), "MuseContainerBridge")
+            addJavascriptInterface(DownloadBridge(context.applicationContext), "RhTechDownloads")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase() ?: return false
+                    if (scheme == "https" || scheme == "http") return false
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    return true
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {
+                        view.evaluateJavascript(USAGE_OBSERVER_JS, null)
+                        view.evaluateJavascript(BLOB_HOOK, null)
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null || fileChooserParams == null) return false
+                    return onShowFileChooser(filePathCallback, fileChooserParams)
+                }
+
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    handleMicPermissionRequest(context, request, onRequestMicrophonePermission)
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                    if (pendingMicRequest == request) pendingMicRequest = null
+                    super.onPermissionRequestCanceled(request)
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    if (view == null || resultMsg == null) return false
+                    // Popup bersarang menggantikan popup sekarang.
+                    return openPopupWindow(
+                        context, account, parent,
+                        onShowFileChooser, onRequestMicrophonePermission, resultMsg
+                    )
+                }
+
+                override fun onCloseWindow(window: WebView?) {
+                    closePopupWindow(account.id)
+                }
+            }
+            setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                if (url.startsWith("blob:") && isMuseOrigin(this.url)) {
+                    val name = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                    evaluateJavascript(blobFetchScript(url, name, mimetype), null)
+                    return@setDownloadListener
+                }
+                enqueueDownload(
+                    context = context,
+                    profileId = account.id,
+                    url = url,
+                    userAgent = userAgent,
+                    contentDisposition = contentDisposition,
+                    mimeType = mimetype
+                )
+            }
+        }
+
+        val overlay = FrameLayout(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(0xFF060A07.toInt())
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            val closeButton = Button(context).apply {
+                text = "Tutup jendela"
+                setOnClickListener { closePopupWindow(account.id) }
+            }
+            column.addView(closeButton)
+            column.addView(popup)
+            addView(column)
+        }
+
+        val host = parent.parent as? ViewGroup
+        if (host == null) {
+            popup.destroy()
+            return false
+        }
+        host.addView(overlay)
+        popupOverlays[account.id] = overlay
+        popupWebViews[account.id] = popup
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    private fun closePopupWindow(accountId: String) {
+        val overlay = popupOverlays.remove(accountId)
+        val popup = popupWebViews.remove(accountId)
+        (overlay?.parent as? ViewGroup)?.removeView(overlay)
+        if (popup != null) {
+            runCatching {
+                popup.stopLoading()
+                popup.loadUrl("about:blank")
+                (popup.parent as? ViewGroup)?.removeView(popup)
+                popup.removeAllViews()
+                popup.destroy()
+            }
+        }
     }
 
     private fun configureIsolatedProfile(webView: WebView, profileId: String) {
@@ -495,6 +712,7 @@ class MuseWebViewManager {
     }
 
     fun destroyWebView(profileId: String, clearCache: Boolean = true) {
+        closePopupWindow(profileId)
         progressCallbacks.remove(profileId)
         usageCallbacks.remove(profileId)
         syncFailedCallbacks.remove(profileId)

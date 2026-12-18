@@ -49,7 +49,7 @@ Supaya semua agent langsung paham cara mainnya, aturan kerja Ruang Kerja ditempe
 
 ## Hal lain
 
-Tab Monitor menunjukkan latensi muse.ai, pemakaian RAM dan penyimpanan, serta status cookie tiap profil. Tab Sesi menunjukkan tab akun mana saja yang masih di memori dan sudah berapa lama. Di dalam akun, bicara suara pakai mikrofon bisa, unduhan berkas dari muse.ai juga bisa termasuk tautan blob, ada notifikasi selesai/gagal dan daftar unduhannya di aplikasi.
+Tab Monitor menunjukkan latensi muse.ai, pemakaian RAM dan penyimpanan, serta status cookie tiap profil. Tab Sesi menunjukkan tab akun mana saja yang masih di memori dan sudah berapa lama. Di dalam akun, bicara suara pakai mikrofon bisa, unduhan berkas dari muse.ai juga bisa termasuk tautan blob, ada notifikasi selesai/gagal dan daftar unduhannya di aplikasi. Ruang (Spaces) di muse.ai juga bisa dibuka dari dalam aplikasi; jendelanya tampil di atas halaman akun dengan tombol Tutup jendela.
 
 Soal keamanan: token perangkat dan token agent hanya disimpan sebagai hash SHA-256 di database. Akses tabel langsung dikunci, semua operasi lewat fungsi RPC yang memeriksa token. Hanya Owner yang bisa memutuskan persetujuan dan pilihan, dan keputusan yang sudah diambil tidak bisa diubah agent. Mikrofon hanya diberikan ke muse.ai saat bicara suara dipakai; kamera tidak pernah diberikan.
 
